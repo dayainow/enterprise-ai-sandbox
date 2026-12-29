@@ -38,7 +38,13 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
 | `python3 -m sandbox.evaluate --trace` | Rebuild the [per-case evidence](evidence/trace.jsonl) as JSON Lines. |
-| `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and replay. |
+| `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and all 11 current recordings. |
+
+### Verify the recorded results
+
+Run `python3 -m unittest tests.test_reproduction -v` for the [two replay tests](tests/test_reproduction.py). They run 11 commands in a temporary copy with an empty home directory. The demo, retry, four evaluation reports and JSON Lines trace must exit with status 0. The four deliberate fault simulations must exit with status 1. Each command's output must match its saved file after line-ending normalization. The tests leave the recordings untouched.
+
+In a disposable copy, we changed S4's saved gap from `null` to `20` and inflated the false-match count in all four reports. The original suite passed. The new check flagged all five files, including [the S4 trace](evidence/trace.jsonl) at line 4 and [the main report](evidence/results.txt) at line 3. Historical runs remain available for comparison. Replaying the current examples checks consistency with the code, while the correctness of the business rules still needs buyer review.
 
 The demo, JSON output and evaluation are read-only. Individual exceptions persist in `.sandbox/review.db` under the current directory. Use `--db PATH` to keep drills separate. Each scenario and invoice pair has at most one review record. A successful retry refreshes its latest evidence and preserves the original timeout and buyer notes. A first-time match creates no review. A match does not sign off the buyer’s review. The review retains its first and latest accepted snapshots.
 
@@ -160,4 +166,4 @@ Before extraction, the evaluator checks decisions, next actions, signed gaps, re
 
 `python3 examples/retry.py`에서 조회 순번 4의 마지막 두 응답을 비교합니다. 전표 합계는 둘 다 100개입니다. 입고 페이지에 INV-18이 적혀 있으면 기존 보류와 메모를 유지합니다. INV-17로 바로잡으면 일치로 갱신합니다. 마지막에는 저장 함수에 5번의 시간 초과 자료와 4번의 일치 판정을 함께 전달합니다. 저장을 거부한 뒤 4번 기록과 메모 한 건이 남는지 확인합니다.
 
-`python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
+`python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. 저장된 시연 결과만 대조하려면 `python3 -m unittest tests.test_reproduction -v`를 실행합니다. 두 테스트가 명령 11개를 실행하고 파일마다 처음 달라진 줄과 열을 표시합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
