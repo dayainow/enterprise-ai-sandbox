@@ -1,4 +1,5 @@
 import itertools
+import unicodedata
 import unittest
 
 from sandbox.examples import cases, read, run
@@ -95,6 +96,39 @@ class Matching(unittest.TestCase):
             result = match(dict(self.source, receipts=rows))
             self.assert_unknown(result)
             self.assertEqual(result["conflict_ids"], ["A9"])
+
+    def test_receipt_id_variants_neither_merge_nor_confirm_a_match(self):
+        for first, second in (("G1", "Ｇ１"), ("G1", "G①"),
+                              ("입고1", unicodedata.normalize("NFD", "입고1"))):
+            rows = [dict(id=first, qty=50), dict(id=second, qty=50)]
+            for order in (rows, rows[::-1]):
+                with self.subTest(rows=order):
+                    result = match(dict(self.source, ordered=100, billed=100, receipts=order))
+                    self.assert_unknown(result)
+                    self.assertIsNone(result["observed"])
+                    self.assertEqual(result["duplicates"], 0)
+                    self.assertEqual(result["evidence_ids"], sorted([first, second]))
+                    self.assertEqual(result["ambiguous_ids"], result["evidence_ids"])
+                    self.assertEqual(result["action"], "전표 번호 확인")
+
+    def test_only_the_ambiguous_group_is_excluded_during_a_timeout(self):
+        rows = [dict(id="X", qty=9), dict(id="Y", qty=4), dict(id="Ｙ", text="4개 입고 완료")]
+        for order in itertools.permutations(rows):
+            record = run(dict(self.source, receipts=list(order), complete=False))
+            result = record["result"]
+            self.assert_unknown(result)
+            self.assertEqual(result["observed"], 9)
+            self.assertEqual(result["ambiguous_ids"], ["Y", "Ｙ"])
+            self.assertEqual(record["extracted"][0]["id"], "Ｙ")
+            self.assertEqual(result["action"], "입고 내역 재조회")
+
+    def test_fullwidth_id_alone_is_valid_and_exact_copies_still_count_once(self):
+        rows = [dict(id="G1", qty=6), dict(id="Ｇ２", qty=7), dict(id="Ｇ２", qty=7)]
+        result = match(dict(self.source, receipts=rows))
+        self.assertEqual((result["decision"], result["received"], result["duplicates"]),
+                         ("MATCHED", 13, 1))
+        self.assertEqual(result["evidence_ids"], ["G1", "Ｇ２"])
+        self.assertNotIn("ambiguous_ids", result)
 
     def test_unresolved_copy_excludes_its_id_in_any_order(self):
         for copy in (dict(text="4개 입고 완료 취소"), dict(text="수량 정정 중"),

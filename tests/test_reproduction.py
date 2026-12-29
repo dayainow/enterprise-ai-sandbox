@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = {
     "demo.txt": "-m sandbox demo",
     "retry.txt": "examples/retry.py",
+    "receipt-ids.txt": "examples/receipt_ids.py",
     "baseline.txt": "-m sandbox.evaluate --baseline",
     "results.txt": "-m sandbox.evaluate",
     "korean.txt": "-m sandbox.evaluate --korean",

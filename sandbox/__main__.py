@@ -23,6 +23,8 @@ def describe(case, result):
         details.append("연결 미확인 전표 " + ", ".join(result["unlinked_ids"]))
     if result.get("conflict_ids"):
         details.append("수량 확인 필요 전표 " + ", ".join(result["conflict_ids"]))
+    if result.get("ambiguous_ids"):
+        details.append("같은 번호일 수 있는 전표 " + ", ".join(result["ambiguous_ids"]))
     if isinstance(case.get("source_error"), str) and case["source_error"]:
         details.append(case["source_error"])
     if result["duplicates"]:

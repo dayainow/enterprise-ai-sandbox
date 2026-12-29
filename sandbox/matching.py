@@ -1,4 +1,6 @@
 """Single-line three-way match. Never turn a partial observation into a total."""
+import unicodedata
+from collections import defaultdict
 
 RECEIPT_LINK_FIELDS = ("po", "item", "invoice")
 INVOICE_REFERENCES = ("order_invoice", "page_invoice")
@@ -10,6 +12,14 @@ def identifier(value):
 
 def quantity(value):
     return type(value) is int and value >= 0
+
+
+def ambiguous_receipt_ids(ids):
+    """Use compatibility equivalence to flag uncertainty, never to merge receipts."""
+    spellings = defaultdict(set)
+    for key in ids:
+        spellings[unicodedata.normalize("NFKC", key)].add(key)
+    return {key for group in spellings.values() if len(group) > 1 for key in group}
 
 
 def invoice_references_match(case):
@@ -92,7 +102,10 @@ def match(case):
     conflicts = {key for key, values in by_id.items() if len(values) > 1 or key in unreadable}
     if conflicts:
         errors.append("conflict")
-    excluded = conflicts | unlinked
+    ambiguous = ambiguous_receipt_ids(ids)
+    if ambiguous:
+        errors.append("ambiguous_receipt_id")
+    excluded = conflicts | unlinked | ambiguous
     known = [next(iter(v)) for key, v in by_id.items() if key not in excluded]
     observed = sum(known) if known or not errors else None
     if "document_link" in errors:
@@ -103,6 +116,8 @@ def match(case):
     if errors:
         decision = "NEEDS_DATA"
         action = "전표 연결 확인" if unlinked else "원자료 확인"
+        if ambiguous:
+            action = "전표 번호 확인"
         if "invoice_reference" in errors:
             action = "청구번호 확인"
         if "incomplete_query" in errors:
@@ -129,4 +144,6 @@ def match(case):
         result["unlinked_ids"] = sorted(unlinked)
     if conflicts:
         result["conflict_ids"] = sorted(conflicts)
+    if ambiguous:
+        result["ambiguous_ids"] = sorted(ambiguous)
     return result
