@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 
 from .examples import cases, read, run
 from .extraction import baseline, rules
-from .matching import identifier
+from .matching import identifier, quantity
 
 LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
 
@@ -28,8 +28,8 @@ def proposal_for(record):
     return {}
 
 
-def text_rows(record):
-    rows = record["source"].get("receipts")
+def text_rows(case):
+    rows = case.get("receipts")
     if not isinstance(rows, list):
         return []
     return [row for row in rows if isinstance(row, dict) and "text" in row]
@@ -42,6 +42,54 @@ def receipt_ids(rows):
     return sorted({row["id"] for row in rows})
 
 
+def validate_labels(inputs, expected, spans):
+    """Reject invalid reference data before running or scoring the extractor."""
+    if not isinstance(inputs, list) or not all(isinstance(case, dict) for case in inputs):
+        raise ValueError("Invalid evaluation inputs")
+    keys = [case.get("case_id") for case in inputs]
+    if not keys or not all(map(identifier, keys)):
+        raise ValueError("Missing or invalid evaluation case ID")
+    if not isinstance(expected, dict) or len(set(keys)) != len(keys) or set(keys) != set(expected):
+        raise ValueError("Duplicate case or incomplete decision labels")
+    text_keys = {case["case_id"] for case in inputs if text_rows(case)}
+    if not isinstance(spans, dict) or text_keys != set(spans):
+        raise ValueError("Incomplete text labels")
+
+    for case in inputs:
+        key = case["case_id"]
+        gold = expected[key]
+        required = {"decision", "received", "gap", "evidence_ids"}
+        if not isinstance(gold, dict) or not required <= gold.keys() or gold["decision"] not in LABELS:
+            raise ValueError(f"Invalid decision labels for {key}")
+        ids = receipt_ids(case.get("receipts"))
+        if ids is None or gold["evidence_ids"] != ids:
+            raise ValueError(f"Invalid evidence_ids label for {key}")
+        received, gap = gold["received"], gold["gap"]
+        if gold["decision"] == "NEEDS_DATA":
+            if received is not None or gap is not None:
+                raise ValueError(f"Unexpected confirmed quantity label for {key}")
+        elif (not quantity(received) or type(gap) is not int or not quantity(case.get("billed"))
+              or gap != case["billed"] - received):
+            raise ValueError(f"Invalid quantity labels for {key}")
+
+        if key not in spans:
+            continue
+        notes, span = text_rows(case), spans[key]
+        if (len(notes) != 1 or not isinstance(span, dict)
+                or set(span) != {"id", "qty", "quote", "needs_review"}
+                or span["id"] != notes[0]["id"] or type(span["needs_review"]) is not bool):
+            raise ValueError(f"Invalid extraction labels for {key}")
+        qty, quote, text = span["qty"], span["quote"], notes[0]["text"]
+        if span["needs_review"]:
+            if qty is not None or quote is not None or received is not None:
+                raise ValueError(f"Inconsistent review label for {key}")
+        elif (not quantity(qty) or not isinstance(quote, str) or not quote.strip()
+              or not isinstance(text, str) or quote not in text):
+            raise ValueError(f"Invalid source quote or quantity label for {key}")
+        elif len(case["receipts"]) == 1 and received is not None and received != qty:
+            raise ValueError(f"Conflicting receipt and extraction labels for {key}")
+
+
 def evidence_errors(record, span):
     """Check finalized decisions against the source and the reviewed span."""
     ids = receipt_ids(record["source"].get("receipts"))
@@ -52,7 +100,7 @@ def evidence_errors(record, span):
     if span is not None:
         proposal = proposal_for(record)
         quote = proposal.get("quote")
-        notes = text_rows(record)
+        notes = text_rows(record["source"])
         if (len(notes) != 1 or proposal.get("id") != notes[0]["id"]
                 or not isinstance(notes[0]["text"], str) or not isinstance(quote, str)
                 or not quote or quote not in notes[0]["text"]
@@ -100,31 +148,24 @@ def evaluate(original=False, korean=False, pairs=False):
     if korean and pairs:
         raise ValueError("Select one evaluation set")
     extractor = baseline if original else rules
-    inputs = read("pairs/cases.json") if pairs else cases(korean=korean)
-    records = [run(case, extractor) for case in inputs]
+    inputs = read("pairs/cases.json") if pairs else list(cases(korean=korean))
     prefix = "pairs/" if pairs else "korean/" if korean else ""
     expected, spans = read(prefix + "expected.json"), read(prefix + "extractions.json")
-    keys = [record["result"]["case_id"] for record in records]
-    if not all(map(identifier, keys)):
-        raise ValueError("Missing or invalid evaluation case ID")
-    if len(set(keys)) != len(keys) or set(keys) != set(expected):
-        raise ValueError("Duplicate case or incomplete decision labels")
-    text_keys = {r["source"]["case_id"] for r in records if text_rows(r)}
-    if text_keys != set(spans):
-        raise ValueError("Incomplete text labels")
+    validate_labels(inputs, expected, spans)
+    records = [run(case, extractor) for case in inputs]
     matrix, fields = Counter(), Counter()
     details = []
     missing = required = 0
     issued = wrong_quantities = bad_evidence = unsafe = 0
     for record in records:
         actual = record["result"]
-        key = actual["case_id"]
+        key = record["source"]["case_id"]
+        if actual.get("case_id") != key:
+            raise ValueError("Result case ID differs from input")
         gold = expected[key]
         truth, prediction = gold["decision"], actual["decision"]
-        if truth not in LABELS or prediction not in LABELS:
+        if prediction not in LABELS:
             raise ValueError("Invalid decision")
-        if not {"received", "gap"} <= gold.keys():
-            raise ValueError(f"Missing quantity labels for {key}")
         matrix[truth, prediction] += 1
         errors = differences(actual, gold)
         # Abstaining on a readable line costs coverage. Reporting an unsupported

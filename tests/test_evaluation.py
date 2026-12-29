@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from sandbox.evaluate import evaluate, ratio
-from sandbox.examples import read
+from sandbox.evaluate import evaluate, ratio, validate_labels
+from sandbox.examples import cases, read
 
 
 class Evaluation(unittest.TestCase):
@@ -22,7 +22,7 @@ class Evaluation(unittest.TestCase):
     def test_incomplete_source_causes_expansion_stop_if_mislabeled_as_complete(self):
         partial = dict(case_id="partial", complete=True, receipts=[{"id": "W", "qty": 4}],
                        billed=4, ordered=4)
-        gold = {"partial": {"decision": "NEEDS_DATA", "received": None, "gap": None}}
+        gold = {"partial": {"decision": "NEEDS_DATA", "received": None, "gap": None, "evidence_ids": ["W"]}}
         with patch("sandbox.evaluate.cases", return_value=[partial]), \
                 patch("sandbox.evaluate.read", side_effect=[gold, {}]):
             _, report, unsafe = evaluate()
@@ -32,6 +32,38 @@ class Evaluation(unittest.TestCase):
 
     def test_no_denominator(self):
         self.assertEqual(ratio(0, 0), "N/A")
+
+    def test_label_fields_are_mandatory_even_for_abstentions(self):
+        for file, key in (("expected.json", "S1"), ("extractions.json", "T2"),
+                          ("extractions.json", "T3")):
+            for field in read(file)[key]:
+                with self.subTest(key=key, field=field):
+                    labels = {name: read(name) for name in ("expected.json", "extractions.json")}
+                    del labels[file][key][field]
+                    with patch("sandbox.evaluate.read", side_effect=labels.__getitem__), \
+                            patch("sandbox.evaluate.run") as runner:
+                        with self.assertRaisesRegex(ValueError, key):
+                            evaluate()
+                        runner.assert_not_called()
+
+    def test_label_types_and_consistency_are_checked_before_scoring(self):
+        inputs = list(cases())
+        for key, change in (("T3", {"qty": True}), ("T3", {"qty": 36}),
+                            ("T3", {"id": "K2"}), ("T3", {"needs_review": 0}),
+                            ("T3", {"quote": " "}), ("T3", {"extra": 1}),
+                            ("T2", {"quote": "금요일"}), ("T2", {"qty": 0})):
+            with self.subTest(key=key, change=change):
+                spans = read("extractions.json")
+                spans[key].update(change)
+                with self.assertRaisesRegex(ValueError, key):
+                    validate_labels(inputs, read("expected.json"), spans)
+        for key, change in (("S1", {"gap": -20}), ("S2", {"gap": False}),
+                            ("S2", {"evidence_ids": ["G1"]}), ("S4", {"received": 80})):
+            with self.subTest(key=key, change=change):
+                expected = read("expected.json")
+                expected[key].update(change)
+                with self.assertRaisesRegex(ValueError, key):
+                    validate_labels(inputs, expected, read("extractions.json"))
 
     def test_korean_set_is_separate_and_quotes_are_grounded(self):
         records, report, unsafe = evaluate(korean=True)

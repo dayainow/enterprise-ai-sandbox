@@ -75,3 +75,16 @@ class CatalogSelection(unittest.TestCase):
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("invalid evaluation case ID", proc.stderr)
         self.assertEqual(proc.stdout, "")
+
+    def test_invalid_labels_block_metrics_and_trace_but_not_the_demo(self):
+        path = self.work / "examples/extractions.json"
+        labels = json.loads(path.read_text(encoding="utf8"))
+        del labels["T3"]["quote"]
+        path.write_text(json.dumps(labels), encoding="utf8")
+        for options in ((), ("--trace",), ("--baseline",)):
+            proc = self.cli(*options, module="sandbox.evaluate")
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("Invalid extraction labels for T3", proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertEqual(proc.stdout, "")
+        self.assertEqual(self.cli("demo").stdout, (ROOT / "evidence/demo.txt").read_text(encoding="utf8"))

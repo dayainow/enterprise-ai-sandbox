@@ -109,6 +109,12 @@ Run `python3 -m tests.simulate_evidence_error`. This [simulation](evidence/evide
 
 A case can fail both the quantity and evidence checks. The stop decision counts it once. A missing quote on a case left unresolved still appears in the coverage report.
 
+### Can a broken answer key distort the scores?
+
+Run `python3 -m unittest tests.test_evaluation tests.test_catalog -v` to reproduce the [label checks](tests/test_evaluation.py) and [CLI behavior](tests/test_catalog.py). A missing ID in T3's extraction label previously reduced the reported ID score to 5/6 despite correct extraction. Missing quotes could also interrupt scoring with a traceback.
+
+Before extraction, the evaluator now checks decision labels, signed gaps, receipt IDs and the four fields of each labeled note. A required field must be present even when its value is null. An invalid reference set exits with status 2 and emits neither scores nor trace records. Status 1 indicates an unsafe prediction against valid labels. The ordinary demo reads only the inputs. A human reviewer still needs to verify the meaning of each quoted phrase.
+
 ## 90-second walkthrough
 
 | Time | Show |

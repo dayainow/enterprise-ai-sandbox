@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sandbox.evaluate import evaluate
+from sandbox.evaluate import evaluate, evidence_errors
 from sandbox.examples import run
 
 
@@ -12,7 +12,7 @@ class EvidenceGuard(unittest.TestCase):
     def setUp(self):
         self.case = dict(case_id="new", ordered=15, billed=15, complete=True,
                          receipts=[dict(id="X", text="15개 입고 완료")])
-        self.gold = {"new": dict(decision="MATCHED", received=15, gap=0)}
+        self.gold = {"new": dict(decision="MATCHED", received=15, gap=0, evidence_ids=["X"])}
         self.spans = {"new": dict(id="X", qty=15, quote="15개 입고 완료", needs_review=False)}
 
     def score(self, record):
@@ -49,7 +49,9 @@ class EvidenceGuard(unittest.TestCase):
     def test_source_check_is_independent_of_quote_label(self):
         record = run(self.case)
         record["extracted"][0]["quote"] = self.spans["new"]["quote"] = "15개 검수 완료"
-        self.assertEqual(self.score(record)[2], 1)
+        self.assertIn("text evidence", evidence_errors(record, self.spans["new"]))
+        with self.assertRaisesRegex(ValueError, "Invalid source quote"):
+            self.score(record)
 
     def test_evidence_ids_match_even_without_text_labels(self):
         self.case["receipts"] = [dict(id="X", qty=15)]

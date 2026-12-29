@@ -23,7 +23,7 @@ class QuantityGuard(unittest.TestCase):
     def score(self, decision, received, gap):
         case = dict(case_id="X", billed=27, ordered=27, complete=True,
                     receipts=[dict(id="A", qty=19)])
-        gold = {"X": dict(decision="HOLD", received=19, gap=8)}
+        gold = {"X": dict(decision="HOLD", received=19, gap=8, evidence_ids=["A"])}
         record = run(case)
         record["result"].update(decision=decision, received=received, gap=gap)
         with patch("sandbox.evaluate.cases", return_value=[case]), \
