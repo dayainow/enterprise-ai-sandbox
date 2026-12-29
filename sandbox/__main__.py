@@ -5,10 +5,7 @@ from .examples import cases, run
 from .review import review
 
 
-def show(record):
-    case, result = record["source"], record["result"]
-    print("{case_id} | {po} · {invoice} · {item} | 발주 {ordered} · 청구 {billed}".format(
-        **{"ordered": None, "billed": None, **case}))
+def describe(case, result):
     ids = ", ".join(result["evidence_ids"]) or "—"
     gap = result["gap"]
     if gap is None:
@@ -16,14 +13,22 @@ def show(record):
     else:
         difference = "차이 0" if gap == 0 else f"{abs(gap)}개 " + ("부족" if gap > 0 else "초과")
         detail = f"입고 {result['received']} · {difference}"
-    print(f"{ids} | {detail} | {result['decision']} → {result['action']}")
-    if result["reasons"]:
-        details = list(result["reasons"])
-        if isinstance(case.get("source_error"), str) and case["source_error"]:
-            details.append(case["source_error"])
-        if result["duplicates"]:
-            details.append(f"중복 제외 {result['duplicates']}건")
-        print("근거 |", " · ".join(details))
+    details = list(result["reasons"])
+    if isinstance(case.get("source_error"), str) and case["source_error"]:
+        details.append(case["source_error"])
+    if result["duplicates"]:
+        details.append(f"중복 제외 {result['duplicates']}건")
+    return f"{ids} | {detail} | {result['decision']}", " · ".join(details)
+
+
+def show(record):
+    case, result = record["source"], record["result"]
+    print("{case_id} | {po} · {invoice} · {item} | 발주 {ordered} · 청구 {billed}".format(
+        **{"ordered": None, "billed": None, **case}))
+    summary, reasons = describe(case, result)
+    print(summary, "→", result["action"])
+    if reasons:
+        print("근거 |", reasons)
     for fields in record["extracted"]:
         print("원문 |", fields["quote"] or "수량 확인 필요")
 
@@ -52,15 +57,18 @@ def main():
         show(record)
         if demo:
             continue
-        if record["result"]["decision"] != "MATCHED":
-            state = review(args.db, catalog[key], record["result"], args.note)
-            print("검토함 |", state["status"], "· 메모", len(state["notes"]), "건")
-            for entry in state["notes"]:
-                print(entry["action"], "→", entry["memo"])
-            if state["first"]["result"] != record["result"]:
-                print("최초 판정 |", json.dumps(state["first"]["result"], ensure_ascii=False))
-        elif args.note:
+        if args.note and record["result"]["decision"] == "MATCHED":
             parser.error("검토 대상이 아닙니다.")
+        state = review(args.db, catalog[key], record["result"], args.note)
+        if state is None:
+            continue
+        print("검토함 | 담당자", state["status"], "· 메모", len(state["notes"]), "건")
+        for entry in state["notes"]:
+            print(entry["action"], "→", entry["memo"])
+        first = state["first"]
+        if first["result"] != record["result"]:
+            summary, reasons = describe(first["input"], first["result"])
+            print("최초 판정 |", summary, "·", reasons)
 
 
 if __name__ == "__main__":

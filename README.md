@@ -25,6 +25,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | --- | --- |
 | `python3 -m sandbox S1` | Read three documents and open one local review. |
 | `python3 -m sandbox S1 --note "창고에 전표 요청"` | Accept the suggested follow-up and record a note. Re-run S1 to check persistence. |
+| `python3 examples/retry.py` | Replay one invoice through a timeout and a successful retry in a temporary copy. [Recorded CLI and database results](evidence/retry.txt) |
 | `python3 -m sandbox S4 --json` | Compare observed 80 with null received and gap after a timeout. |
 | `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
@@ -34,7 +35,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox.evaluate --trace` | Rebuild the [per-case evidence](evidence/trace.jsonl) as JSON Lines. |
 | `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and replay. |
 
-The demo, JSON output and evaluation are read-only. Individual exceptions persist in `.sandbox/review.db` under the current directory. Use `--db PATH` to keep drills separate. Each scenario and invoice share a single review record with original evidence, latest evidence and human notes.
+The demo, JSON output and evaluation are read-only. Individual exceptions persist in `.sandbox/review.db` under the current directory. Use `--db PATH` to keep drills separate. Each scenario and invoice pair has at most one review record. A successful retry refreshes its latest evidence and preserves the original timeout and buyer notes. A first-time match creates no review. A match does not sign off the buyer’s review. Only the original and most recently processed snapshots are retained, so replay order matters.
 
 ## Where would AI help?
 
@@ -69,4 +70,4 @@ The initial pattern missed “창고에서 30개를 모두 받았습니다.” T
 
 `python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다.
 
-`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다. `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
+`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다. `python3 examples/retry.py`는 같은 청구를 임시 복사본에서 두 번 처리합니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다. `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
