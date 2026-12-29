@@ -12,11 +12,14 @@ def connect(order, invoice, page):
     linked = all(identifier(order.get(key))
                  and order[key] == invoice.get(key) == page.get(key)
                  for key in ("po", "item"))
-    return dict(case_id=page.get("case_id"), po=order.get("po"),
+    case = dict(case_id=page.get("case_id"), po=order.get("po"),
                 invoice=invoice.get("invoice"), item=order.get("item"),
                 ordered=order.get("ordered"), billed=invoice.get("billed"),
                 complete=page.get("complete"), receipts=page.get("receipts"),
                 linked=linked and identifier(invoice.get("invoice")))
+    if "source_error" in page:
+        case["source_error"] = page["source_error"]
+    return case
 
 
 def match(case):
@@ -26,8 +29,12 @@ def match(case):
         errors.append("document_link")
     if not identifier(case.get("case_id")) or not all(map(quantity, (ordered, billed))):
         errors.append("invalid_header")
-    if case.get("complete") is not True:
+    # A reported query failure takes precedence over an optimistic completion flag.
+    source_failed = case.get("source_error") not in (None, "")
+    if case.get("complete") is not True or source_failed:
         errors.append("incomplete_query")
+    if source_failed and case.get("complete") is True:
+        errors.append("conflicting_query_status")
 
     rows = case.get("receipts")
     if not isinstance(rows, list):

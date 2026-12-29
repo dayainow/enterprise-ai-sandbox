@@ -19,7 +19,7 @@ def show(record):
     print(f"{ids} | {detail} | {result['decision']} → {result['action']}")
     if result["reasons"]:
         details = list(result["reasons"])
-        if case.get("source_error"):
+        if isinstance(case.get("source_error"), str) and case["source_error"]:
             details.append(case["source_error"])
         if result["duplicates"]:
             details.append(f"중복 제외 {result['duplicates']}건")

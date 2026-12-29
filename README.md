@@ -17,7 +17,7 @@ G1, G2 | 입고 100 · 차이 0 | MATCHED → 대조 완료
 원문 | 80개 검수 완료
 ```
 
-A complete query establishes a shortfall. A timeout leaves the confirmed quantity and gap unknown. Only a complete three-way match enters the matched bucket. All data is synthetic. This offline experiment covers one item, uses narrow Korean patterns and never initiates payment. No generative model has been evaluated.
+A complete query establishes the 20-unit shortfall in S1. A timeout leaves the confirmed quantity and gap unknown. Only a complete three-way match enters the matched bucket. All data is synthetic. This offline experiment covers one item, uses narrow Korean patterns and never initiates payment. No generative model has been evaluated.
 
 ## Reproduce the decision
 
@@ -26,6 +26,8 @@ A complete query establishes a shortfall. A timeout leaves the confirmed quantit
 | `python3 -m sandbox S1` | Read three documents and open one local review. |
 | `python3 -m sandbox S1 --note "창고에 전표 요청"` | Accept the suggested follow-up and record a note. Re-run S1 to check persistence. |
 | `python3 -m sandbox S4 --json` | Compare observed 80 with null received and gap after a timeout. |
+| `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
+| `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
 | `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match exits with status 1. |
@@ -42,13 +44,17 @@ The [extractor](sandbox/extraction.py) receives only a receipt ID and text. It p
 
 ## What changed in the experiment?
 
+**Query reliability.** S5 and S6 carry both `complete=true` and a timeout. The [previous matcher](evidence/before-source-error.txt) incorrectly matched S5 and reported a shortage for S6. The [current matcher](evidence/results.txt) requests a retry for both. It preserves the observed quantity and leaves the confirmed total and gap null. Only an absent, null or empty-string `source_error` clears this check. A silently missing page can still go undetected.
+
+**Korean extraction.** Both patterns below use the current query checks.
+
 | Method | False matches / exceptions | Auto-matched / normal | Reviews / total |
 | --- | ---: | ---: | ---: |
-| Manual review | No automatic decisions | 0/4 | 16/16 |
-| Initial pattern | 0/12 | 3/4 | 13/16 |
-| Extended rules | 0/12 | 4/4 | 12/16 |
+| Manual review | No automatic decisions | 0/4 | 18/18 |
+| Initial pattern | 0/14 | 3/4 | 15/18 |
+| Extended rules | 0/14 | 4/4 | 14/18 |
 
-The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We developed it on these same 16 cases. The numbers describe a regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
+The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 18-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
 
 ## 90-second walkthrough
 
@@ -57,7 +63,7 @@ The initial pattern missed “창고에서 30개를 모두 받았습니다.” T
 | 0–15 s | Ask who should act when 80 of 100 units are visible. Open the [three source documents](examples/s1). |
 | 15–60 s | Run the demo. Compare S1 shortfall, S4 timeout and S2 complete match as independent scenarios. Check T1's quote against the planned 20 units. |
 | 60–80 s | Compare the two reports above. Explain the extra normal invoice recovered and why an exact quote needs context. |
-| 80–90 s | State the limits. A false completion flag can defeat the rule. Keep the buyer responsible for release. |
+| 80–90 s | State the limits. A false completion flag without an error record can defeat the rule. Keep the buyer responsible for release. |
 
 ## 한국어 빠른 시작
 

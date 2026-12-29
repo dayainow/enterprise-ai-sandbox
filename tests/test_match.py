@@ -38,6 +38,29 @@ class Matching(unittest.TestCase):
         for value in (None, False, "true", 1):
             self.assert_unknown(match(dict(self.source, complete=value)))
 
+    def test_source_error_survives_document_join(self):
+        order = dict(po="P9", item="X", ordered=13)
+        invoice = dict(po="P9", item="X", invoice="I9", billed=13)
+        for qty in (8, 13, 14):
+            page = dict(po="P9", item="X", case_id="retry", complete=True,
+                        source_error="next page unavailable", receipts=[dict(id="Q9", qty=qty)])
+            record = run(connect(order, invoice, page))
+            self.assertEqual(record["source"]["source_error"], page["source_error"])
+            result = record["result"]
+            self.assert_unknown(result)
+            self.assertEqual(result["observed"], qty)
+            self.assertEqual(result["action"], "입고 내역 재조회")
+            self.assertIn("conflicting_query_status", result["reasons"])
+
+    def test_cleared_error_restores_normal_routing(self):
+        for error in (None, ""):
+            self.assertEqual(match(dict(self.source, source_error=error))["decision"], "MATCHED")
+            self.assert_unknown(match(dict(self.source, source_error=error, complete=False)))
+
+    def test_malformed_error_metadata_does_not_confirm_quantity(self):
+        for error in (False, 0, {}, ["timeout"]):
+            self.assert_unknown(match(dict(self.source, source_error=error)))
+
     def test_malformed_receipts(self):
         for row in (None, {}, {"id": " "}, {"qty": 13}, {"id": "A9"},
                     *[dict(id="A9", qty=x) for x in (False, True, -1, "13", 13.0, None)]):

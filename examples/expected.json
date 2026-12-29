@@ -3,6 +3,8 @@
   "S2":{"decision":"MATCHED","received":100,"gap":0,"evidence_ids":["G1","G2"]},
   "S3":{"decision":"HOLD","received":80,"gap":20,"evidence_ids":["G1"],"duplicates":1},
   "S4":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1"],"observed":80},
+  "S5":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1","G2"],"observed":100,"action":"입고 내역 재조회"},
+  "S6":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1"],"observed":80,"action":"입고 내역 재조회"},
   "C1":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G3"]},
   "C2":{"decision":"HOLD","received":90,"gap":0,"evidence_ids":["G4"]},
   "C3":{"decision":"HOLD","received":43,"gap":-1,"evidence_ids":["R7"]},
