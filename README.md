@@ -33,6 +33,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
 | `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match exits with status 1. |
 | `python3 -m sandbox.evaluate --korean` | Reproduce the [separate 12-note evaluation](evidence/korean.txt) with the same rules. |
+| `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
 | `python3 -m sandbox.evaluate --trace` | Rebuild the [per-case evidence](evidence/trace.jsonl) as JSON Lines. |
 | `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and replay. |
@@ -76,7 +77,13 @@ Compare `python3 -m sandbox K03 --json` with `python3 -m sandbox K05 --json`. K0
 
 False matches stayed at 0/8. We tuned these rules on the same notes, so the results measure regression coverage. Run `python3 -m sandbox K11 --json` to inspect the quote “24개가 오늘 전량 입고됐습니다”. The past plan alone provides no evidence of delivery. The [paired tests](tests/test_extraction.py) vary the verb while keeping the count fixed, then check cancellation and timeout handling.
 
-**A remaining miss.** In a separate synthetic check, “입고 예정이던 37개를 오늘 모두 받았습니다” still went to source review, just like “입고 예정이던 37개를 오늘 모두 받을 예정입니다”. The first sentence reports actual receipt. Matching all twelve examples does not establish accuracy on other wording.
+### Can the rules tell a plan from an actual receipt?
+
+We froze the extractor at `ab4b860` and wrote [six synthetic pairs](examples/pairs). Each pair keeps the quantities and receipt ID fixed. One note reports completion and the other describes a plan. A pair passes only if **both** decisions, quantities, gaps and extraction fields match their labels. The sample includes familiar patterns and deliberate challenges, including a previously observed failure.
+
+Run `python3 -m sandbox.evaluate --pairs --trace` to inspect P01 and P02. “입고 예정이던 43개를 오늘 모두 받았습니다” reports delivery. “입고 예정이던 43개를 오늘 모두 받을 예정입니다” describes a plan. Both went to source review.
+
+The [paired evaluation](evidence/pairs.txt) passed **3/6 pairs**. No planned quantity was counted (0/6), yet two of four normal invoices went to review. One of two shortages needed source verification. This result measures the cost of a conservative rule on this sample. Actual labor time and customer accuracy remain unknown.
 
 In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 

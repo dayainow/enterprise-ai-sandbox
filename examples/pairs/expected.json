@@ -1,0 +1,14 @@
+{
+  "P01":{"decision":"MATCHED","received":43,"gap":0},
+  "P02":{"decision":"NEEDS_DATA","received":null,"gap":null},
+  "P03":{"decision":"NEEDS_DATA","received":null,"gap":null},
+  "P04":{"decision":"MATCHED","received":32,"gap":0},
+  "P05":{"decision":"MATCHED","received":56,"gap":0},
+  "P06":{"decision":"NEEDS_DATA","received":null,"gap":null},
+  "P07":{"decision":"NEEDS_DATA","received":null,"gap":null},
+  "P08":{"decision":"MATCHED","received":31,"gap":0},
+  "P09":{"decision":"HOLD","received":60,"gap":5},
+  "P10":{"decision":"NEEDS_DATA","received":null,"gap":null},
+  "P11":{"decision":"NEEDS_DATA","received":null,"gap":null},
+  "P12":{"decision":"HOLD","received":41,"gap":6}
+}

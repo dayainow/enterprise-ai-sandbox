@@ -1,0 +1,14 @@
+{
+  "P01":{"id":"V1","qty":43,"quote":"43개를 오늘 모두 받았습니다","needs_review":false},
+  "P02":{"id":"V1","qty":null,"quote":null,"needs_review":true},
+  "P03":{"id":"V2","qty":null,"quote":null,"needs_review":true},
+  "P04":{"id":"V2","qty":32,"quote":"32개 입고 완료","needs_review":false},
+  "P05":{"id":"V3","qty":56,"quote":"56개 전부 입고됐습니다","needs_review":false},
+  "P06":{"id":"V3","qty":null,"quote":null,"needs_review":true},
+  "P07":{"id":"V4","qty":null,"quote":null,"needs_review":true},
+  "P08":{"id":"V4","qty":31,"quote":"31개가 오늘 전량 입고됐습니다","needs_review":false},
+  "P09":{"id":"V5","qty":60,"quote":"60개를 검수했습니다","needs_review":false},
+  "P10":{"id":"V5","qty":null,"quote":null,"needs_review":true},
+  "P11":{"id":"V6","qty":null,"quote":null,"needs_review":true},
+  "P12":{"id":"V6","qty":41,"quote":"41개 검수 완료","needs_review":false}
+}

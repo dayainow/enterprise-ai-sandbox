@@ -1,0 +1,14 @@
+[
+  {"case_id":"P01","pair":"A","ordered":43,"billed":43,"complete":true,"receipts":[{"id":"V1","text":"입고 예정이던 43개를 오늘 모두 받았습니다."}]},
+  {"case_id":"P02","pair":"A","ordered":43,"billed":43,"complete":true,"receipts":[{"id":"V1","text":"입고 예정이던 43개를 오늘 모두 받을 예정입니다."}]},
+  {"case_id":"P03","pair":"B","ordered":32,"billed":32,"complete":true,"receipts":[{"id":"V2","text":"32개 입고 완료 예정"}]},
+  {"case_id":"P04","pair":"B","ordered":32,"billed":32,"complete":true,"receipts":[{"id":"V2","text":"32개 입고 완료"}]},
+  {"case_id":"P05","pair":"C","ordered":56,"billed":56,"complete":true,"receipts":[{"id":"V3","text":"오늘 오전에 56개 전부 입고됐습니다."}]},
+  {"case_id":"P06","pair":"C","ordered":56,"billed":56,"complete":true,"receipts":[{"id":"V3","text":"오늘 오전에 56개 전부 입고될 예정입니다."}]},
+  {"case_id":"P07","pair":"D","ordered":31,"billed":31,"complete":true,"receipts":[{"id":"V4","text":"예정이었던 31개가 오늘 전량 입고될 예정입니다."}]},
+  {"case_id":"P08","pair":"D","ordered":31,"billed":31,"complete":true,"receipts":[{"id":"V4","text":"예정이었던 31개가 오늘 전량 입고됐습니다."}]},
+  {"case_id":"P09","pair":"E","ordered":65,"billed":65,"complete":true,"receipts":[{"id":"V5","text":"발주한 65개 중 60개를 검수했습니다."}]},
+  {"case_id":"P10","pair":"E","ordered":65,"billed":65,"complete":true,"receipts":[{"id":"V5","text":"발주한 65개 중 60개를 검수할 예정입니다."}]},
+  {"case_id":"P11","pair":"F","ordered":47,"billed":47,"complete":true,"receipts":[{"id":"V6","text":"41개 검수 예정"}]},
+  {"case_id":"P12","pair":"F","ordered":47,"billed":47,"complete":true,"receipts":[{"id":"V6","text":"41개 검수 완료"}]}
+]

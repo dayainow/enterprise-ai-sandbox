@@ -1,7 +1,7 @@
 """Offline, reproducible evaluation. Only this module and tests read the labels."""
 import argparse
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 
 from .examples import cases, read, run
 from .extraction import baseline, rules
@@ -13,10 +13,49 @@ def ratio(n, d):
     return f"{n}/{d}" if d else "N/A"
 
 
-def evaluate(original=False, korean=False):
+def differences(actual, gold):
+    return [k for k, v in gold.items() if type(actual[k]) is not type(v) or actual[k] != v]
+
+
+def pair_report(records, expected, spans):
+    groups = defaultdict(list)
+    for record in records:
+        groups[record["source"]["pair"]].append(record)
+    if not groups:
+        raise ValueError("No receipt pairs")
+    solved = accepted_plans = 0
+    misses = []
+    for name, pair in sorted(groups.items()):
+        keys = [r["source"]["case_id"] for r in pair]
+        planned = [expected[k]["decision"] == "NEEDS_DATA" for k in keys]
+        if len(pair) != 2 or sum(planned) != 1:
+            raise ValueError(f"Expected one plan and one completion in pair {name}")
+        plan = pair[planned.index(True)]
+        accepted_plans += plan["result"]["received"] is not None
+        failed = []
+        for key, record in zip(keys, pair):
+            (fields,) = record["extracted"]
+            if (differences(record["result"], expected[key])
+                    or differences(fields, spans[key])):
+                failed.append(key)
+        if failed:
+            misses.append(f"{name} ({', '.join(failed)})")
+        else:
+            solved += 1
+    return [
+        f"Both decisions, quantities and evidence correct: {ratio(solved, len(groups))} pairs",
+        f"Plans counted as receipts: {ratio(accepted_plans, len(groups))}",
+        "Pairs with errors: " + (", ".join(misses) or "none"),
+    ]
+
+
+def evaluate(original=False, korean=False, pairs=False):
+    if korean and pairs:
+        raise ValueError("Select one evaluation set")
     extractor = baseline if original else rules
-    records = [run(case, extractor) for case in cases(korean=korean)]
-    prefix = "korean/" if korean else ""
+    inputs = read("pairs/cases.json") if pairs else cases(korean=korean)
+    records = [run(case, extractor) for case in inputs]
+    prefix = "pairs/" if pairs else "korean/" if korean else ""
     expected, spans = read(prefix + "expected.json"), read(prefix + "extractions.json")
     keys = [record["result"]["case_id"] for record in records]
     if len(set(keys)) != len(keys) or set(keys) != set(expected):
@@ -34,8 +73,7 @@ def evaluate(original=False, korean=False):
         if truth not in LABELS or prediction not in LABELS:
             raise ValueError("Invalid decision")
         matrix[truth, prediction] += 1
-        differences = [k for k, v in gold.items()
-                       if type(actual[k]) is not type(v) or actual[k] != v]
+        errors = differences(actual, gold)
         if key in spans:
             (proposal,) = record["extracted"]
             for field, correct in spans[key].items():
@@ -45,7 +83,7 @@ def evaluate(original=False, korean=False):
                 missing += not proposal["quote"]
         reasons = ",".join(actual["reasons"]) or "equal_quantities"
         details.append(f"{key:3} {truth:11} {prediction:11} {reasons}" +
-                       (" | differs: " + ", ".join(differences) if differences else ""))
+                       (" | differs: " + ", ".join(errors) if errors else ""))
     normal = sum(matrix["MATCHED", col] for col in LABELS)
     classified = sum(matrix[row, "MATCHED"] for row in LABELS)
     correct = matrix["MATCHED", "MATCHED"]
@@ -53,6 +91,8 @@ def evaluate(original=False, korean=False):
     total = len(records)
     version = "pattern baseline" if original else "extended rules"
     dataset = "Separate synthetic Korean notes" if korean else "Synthetic fixtures"
+    if pairs:
+        dataset = "Synthetic completion and plan pairs"
     lines = [
         f"{dataset} | Korean {version} | no model run",
         f"Manual baseline: 0/{total} auto, {total}/{total} review (time and accuracy unknown)",
@@ -60,8 +100,11 @@ def evaluate(original=False, korean=False):
         f"Auto-matched / true matches: {ratio(correct, normal)}",
         f"Routed to review / total: {ratio(total - classified, total)}",
         "STOP expansion" if false_matches else "Shadow comparison only",
-        "", "Expected \\ actual " + "".join(f"{k:>12}" for k in LABELS),
     ]
+    if pairs:
+        lines += [f"Normal invoices sent to review: {ratio(normal - correct, normal)}",
+                  *pair_report(records, expected, spans)]
+    lines += ["", "Expected \\ actual " + "".join(f"{k:>12}" for k in LABELS)]
     for row in LABELS:
         lines.append(f"{row:18}" + "".join(f"{matrix[row, col]:12}" for col in LABELS))
     lines += ["", "Text field accuracy (includes correct abstentions)"]
@@ -75,9 +118,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--trace", action="store_true", help="JSON Lines, one per input")
     parser.add_argument("--baseline", action="store_true", help="original Korean pattern")
-    parser.add_argument("--korean", action="store_true", help="evaluate the separate Korean note set")
+    datasets = parser.add_mutually_exclusive_group()
+    datasets.add_argument("--korean", action="store_true", help="evaluate the separate Korean note set")
+    datasets.add_argument("--pairs", action="store_true", help="compare completed and planned receipts")
     args = parser.parse_args()
-    records, report, unsafe = evaluate(args.baseline, args.korean)
+    records, report, unsafe = evaluate(args.baseline, args.korean, args.pairs)
     if args.trace:
         for record in records:
             print(json.dumps(record, ensure_ascii=False, sort_keys=True))
