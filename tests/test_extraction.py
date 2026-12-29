@@ -15,6 +15,44 @@ class Extraction(unittest.TestCase):
         self.assertEqual(record["result"]["gap"], 2)
         self.assertEqual(record["result"]["decision"], "HOLD")
 
+    def test_future_clause_order_preserves_only_completed_evidence(self):
+        for future, received, kind, when in [(2, 8, "검수", "다음 주"),
+                                             (7, 3, "입고", "수요일"),
+                                             (10, 0, "검수", "내일")]:
+            quote = f"{received}개 {kind} 완료"
+            self.row["text"] = f"{quote}, 나머지 {future}개는 수요일 예정"
+            original = run(self.case)
+            self.row["text"] = f"{future}개는 {when} 예정이고 오늘 {quote}."
+            reversed_note = run(self.case)
+            self.assertEqual(reversed_note["extracted"], original["extracted"])
+            self.assertEqual(reversed_note["result"], original["result"])
+            self.assertEqual(reversed_note["extracted"][0]["quote"], quote)
+            self.assertEqual(reversed_note["result"]["gap"], future)
+            self.assertEqual(reversed_note["result"]["decision"], "HOLD")
+
+    def test_future_first_does_not_override_incomplete_query(self):
+        self.row["text"] = "3개는 다음 주 예정이고 오늘 7개 입고 완료"
+        result = run(dict(self.case, complete=False))["result"]
+        self.assertEqual(result["observed"], 7)
+        self.assertIsNone(result["gap"])
+        self.assertIsNone(result["received"])
+        self.assertEqual(result["action"], "입고 내역 재조회")
+
+    def test_future_first_cannot_hide_negation_cancellation_or_another_plan(self):
+        proposal = dict(id="A-22", qty=10, quote="10개 검수 완료", needs_review=False)
+        for suffix in (" 아님", " 취소", " 예정", " 후 반품", "가 아니라 4개 검수 완료"):
+            self.row["text"] = "2개는 내일 예정이고 오늘 10개 검수 완료" + suffix
+            for record in (run(self.case), run(self.case, lambda *_: proposal)):
+                self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                self.assertIsNone(record["result"]["received"])
+                self.assertIsNone(record["extracted"][0]["quote"])
+
+    def test_reject_proposed_planned_quantity_even_when_it_matches_invoice(self):
+        self.row["text"] = "10개는 다음 주 예정이고 오늘 4개 검수 완료"
+        proposal = dict(id="A-22", qty=10, quote="10개는 다음 주 예정", needs_review=False)
+        self.assertEqual(run(self.case)["result"]["received"], 4)
+        self.assertEqual(run(self.case, lambda *_: proposal)["result"]["decision"], "NEEDS_DATA")
+
     def test_fixed_extractor(self):
         def fake(key, text):
             return dict(id="A-22", qty=8, quote="8개 검수 완료", needs_review=False)

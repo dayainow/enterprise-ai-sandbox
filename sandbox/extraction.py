@@ -7,19 +7,22 @@ from .matching import quantity
 Extractor = Callable[[str, str], dict]
 
 # Anchor the entire sentence. A substring may be followed by '취소' or '예정'.
+COMPLETED_CLAUSE = r"(?P<quote>(?P<qty>[0-9]{1,9})개\s*(?:검수|입고)\s*완료)"
 COMPLETED = re.compile(
-    r"(?P<quote>(?P<qty>[0-9]{1,9})개\s*(?:검수|입고)\s*완료)"
+    COMPLETED_CLAUSE +
     r"(?:,\s*나머지 [0-9]{1,9}개는 [월화수목금토일]요일 예정)?[.]?"
+)
+PLANNED_FIRST = re.compile(
+    r"[0-9]{1,9}개는 (?:내일|다음 주|[월화수목금토일]요일) 예정이고 오늘 "
+    + COMPLETED_CLAUSE + r"[.]?"
+)
+DELIVERED = re.compile(
+    r"창고에서 (?P<quote>(?P<qty>[0-9]{1,9})개를 모두 받았습니다)[.]?"
 )
 
 
 def unknown(key):
     return dict(id=key, qty=None, quote=None, needs_review=True)
-
-
-DELIVERED = re.compile(
-    r"창고에서 (?P<quote>(?P<qty>[0-9]{1,9})개를 모두 받았습니다)[.]?"
-)
 
 
 def parse(key, found):
@@ -33,7 +36,9 @@ def baseline(key, text):
 
 
 def rules(key, text):
-    return parse(key, DELIVERED.fullmatch(text.strip()) or COMPLETED.fullmatch(text.strip()))
+    sentence = text.strip()
+    return parse(key, COMPLETED.fullmatch(sentence) or DELIVERED.fullmatch(sentence)
+                 or PLANNED_FIRST.fullmatch(sentence))
 
 
 def validate(key, text, proposed):

@@ -61,9 +61,11 @@ The initial pattern missed “창고에서 30개를 모두 받았습니다.” T
 
 ### What did the rules miss?
 
-We labeled [12 additional synthetic notes](examples/korean) before running the unchanged extractor. All orders and invoices are for 24 units. The notes include negations, corrections, future deliveries and straightforward controls. We count only unambiguous completed quantities as evidence.
+We labeled [12 additional synthetic notes](examples/korean) before the [first evaluation](evidence/korean-before-planned-first.txt). All orders and invoices are for 24 units. The notes include negations, corrections, future deliveries and straightforward controls. We count only unambiguous completed quantities as evidence.
 
-The [separate evaluation](evidence/korean.txt) found **0/8 false matches but only 2/4 normal invoices automatically matched**. Of four shortages, only one was identified as a shortage. The other three went to a person for source verification. Overall, 10/12 required review and 5/8 required quotes were missed. This small, deliberately difficult sample measures failure modes. It cannot predict a customer’s workload.
+Compare `python3 -m sandbox K07 --json` with `python3 -m sandbox K08 --json`. Both notes describe 18 completed units and six planned units. The original rule missed the shortage when the plan came first. The updated rule accepts an explicit plan followed by today's completed receipt. Both notes now yield the exact quote “18개 검수 완료” and a six-unit shortfall.
+
+On the [same 12 notes after tuning](evidence/korean.txt), correctly identified shortages rose from 1/4 to 2/4 and missing required quotes fell from 5/8 to 4/8. False matches remained at 0/8 and automatic matches at 2/4 normal invoices. **Review volume stayed at 10/12** because a shortage still needs a buyer. This regression set cannot predict a customer’s workload.
 
 Try `python3 -m sandbox K05`. The note explicitly corrects 24 units to 21. The current rules cannot parse this correction, so the buyer sees the source sentence and an unknown observation. In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 

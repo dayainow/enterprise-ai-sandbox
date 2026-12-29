@@ -39,7 +39,7 @@ class Evaluation(unittest.TestCase):
         self.assertEqual(len(records), 12)
         self.assertIn("False matches / non-matches: 0/8", report)
         self.assertIn("Auto-matched / true matches: 2/4", report)
-        self.assertIn("Missing required quotes: 5/8", report)
+        self.assertIn("Missing required quotes: 4/8", report)
         labels = read("korean/extractions.json")
         expected = read("korean/expected.json")
         self.assertTrue(set(expected).isdisjoint(read("expected.json")))
@@ -53,3 +53,13 @@ class Evaluation(unittest.TestCase):
                 self.assertIn(fields["quote"], row["text"])
             if expected[key]["decision"] == "NEEDS_DATA":
                 self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+
+    def test_same_shortage_with_either_clause_order(self):
+        records, _, _ = evaluate(korean=True)
+        by_id = {record["source"]["case_id"]: record for record in records}
+        for key in ("K07", "K08"):
+            record = by_id[key]
+            self.assertEqual(record["extracted"][0]["quote"], "18개 검수 완료")
+            self.assertEqual(record["result"]["decision"], "HOLD")
+            self.assertEqual(record["result"]["gap"], 6)
+            self.assertEqual(record["result"]["action"], "추가 입고 전표 확인")
