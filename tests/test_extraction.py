@@ -15,6 +15,51 @@ class Extraction(unittest.TestCase):
         self.assertEqual(record["result"]["gap"], 2)
         self.assertEqual(record["result"]["decision"], "HOLD")
 
+    def test_inspected_subset_uses_the_completed_count_and_literal_quote(self):
+        for count, verb in ((8, "검수했습니다"), (10, "검수하였습니다")):
+            quote = f"{count}개를 {verb}"
+            self.row["text"] = f"발주한 10개 중 {quote}."
+            record = run(self.case)
+            self.assertEqual(record["extracted"], [
+                dict(id="A-22", qty=count, quote=quote, needs_review=False)])
+            self.assertEqual(record["result"]["gap"], 10 - count)
+            self.assertEqual(record["result"]["decision"], "MATCHED" if count == 10 else "HOLD")
+            self.assertEqual(run(self.case, baseline)["result"]["decision"], "NEEDS_DATA")
+
+    def test_inspection_does_not_override_timeout_or_receipt_quantity(self):
+        self.row["text"] = "발주한 10개 중 8개를 검수했습니다."
+        wrong = dict(id="A-22", qty=10, quote="발주한 10개", needs_review=False)
+        self.assertIsNone(run(self.case, lambda *_: wrong)["result"]["received"])
+        partial = run(dict(self.case, complete=False))["result"]
+        self.assertEqual(partial["observed"], 8)
+        self.assertIsNone(partial["received"])
+        self.assertIsNone(partial["gap"])
+        self.assertEqual(partial["action"], "입고 내역 재조회")
+        self.row["qty"] = 10
+        self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")
+
+    def test_inspection_compares_order_reference_to_order_and_gap_to_bill(self):
+        self.row["text"] = "발주한 10개 중 8개를 검수했습니다."
+        result = run(dict(self.case, billed=8))["result"]
+        self.assertEqual((result["received"], result["gap"]), (8, 0))
+        self.assertEqual(result["decision"], "HOLD")
+        self.assertEqual(result["action"], "발주 수량 확인")
+
+    def test_inspection_requires_consistent_order_and_unqualified_completion(self):
+        proposal = dict(id="A-22", qty=10, quote="10개를 검수했습니다", needs_review=False)
+        for text in ("발주한 12개 중 10개를 검수했습니다.",
+                     "발주한 10개 중 11개를 검수했습니다.",
+                     "발주한 10개 중 10개를 검수할 예정입니다.",
+                     "발주한 10개 중 10개를 검수하지 않았습니다.",
+                     "발주한 10개 중 10개를 검수했습니다. 이후 전량 반품.",
+                     "발주한 10개 중 10개를 검수했습니다. 위 기록은 취소합니다."):
+            self.row["text"] = text
+            for record in (run(self.case), run(self.case, lambda *_: proposal)):
+                with self.subTest(text=text):
+                    self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                    self.assertIsNone(record["result"]["observed"])
+                    self.assertIsNone(record["extracted"][0]["quote"])
+
     def test_previous_plan_needs_an_explicit_completed_delivery(self):
         for qty, ending in ((10, "입고됐습니다"), (7, "입고되었습니다")):
             clause = f"{qty}개가 오늘 전량 "

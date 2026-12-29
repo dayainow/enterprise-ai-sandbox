@@ -32,12 +32,13 @@ class PairedNotes(unittest.TestCase):
             self.assertNotEqual(a["text"], b["text"])
             self.assertEqual(re.findall(r"\d+", a["text"]), re.findall(r"\d+", b["text"]))
 
-    def test_fixed_rules_on_paired_notes(self):
+    def test_paired_notes_after_inspection_rule(self):
         records, report, unsafe = evaluate(pairs=True)
         self.assertFalse(unsafe)
         self.assertEqual(len(records), 12)
         self.assertIn("Normal invoices sent to review: 2/4", report)
-        self.assertIn("Both decisions, quantities and evidence correct: 3/6 pairs", report)
+        self.assertIn("Both decisions, quantities and evidence correct: 4/6 pairs", report)
+        self.assertIn("Pairs with errors: A (P01), C (P05)", report)
         self.assertIn("Plans counted as receipts: 0/6", report)
         for record in records:
             if self.gold[record["source"]["case_id"]]["decision"] == "NEEDS_DATA":

@@ -116,11 +116,18 @@ False matches stayed at 0/8. We tuned these rules on the same notes, so the resu
 
 ### Can the rules tell a plan from an actual receipt?
 
-We froze the extractor at `ab4b860` and wrote [six synthetic pairs](examples/pairs). Each pair keeps the quantities and receipt ID fixed. One note reports completion and the other describes a plan. A pair passes only if **both** decisions, quantities, gaps and extraction fields match their labels. The sample includes familiar patterns and deliberate challenges, including a previously observed failure.
+We froze the extraction rules at `ab4b860` and wrote [six synthetic pairs](examples/pairs). Each pair keeps the quantities and receipt ID fixed. Both notes must have the right decision, quantities and extraction evidence. The [first run](evidence/pairs-before-inspection.txt) passed 3/6 pairs. We then used the missed inspection example to refine the rules. The [repeat run](evidence/pairs.txt) passed **4/6 pairs**. These are regression results on the same examples.
 
-Run `python3 -m sandbox.evaluate --pairs --trace` to inspect P01 and P02. “입고 예정이던 43개를 오늘 모두 받았습니다” reports delivery. “입고 예정이던 43개를 오늘 모두 받을 예정입니다” describes a plan. Both went to source review.
+Run `python3 -m sandbox.evaluate --pairs --trace` and compare P09 and P10.
 
-The [paired evaluation](evidence/pairs.txt) passed **3/6 pairs**. No planned quantity was counted (0/6), yet two of four normal invoices went to review. One of two shortages needed source verification. This result measures the cost of a conservative rule on this sample. Actual labor time and customer accuracy remain unknown.
+| Note | Evidence and next action |
+| --- | --- |
+| 발주한 65개 중 60개를 검수했습니다. | The order confirms 65. The quote “60개를 검수했습니다” supports 60. Hold for a five-unit shortage. |
+| 발주한 65개 중 60개를 검수할 예정입니다. | Inspection is planned. Leave the quantity and gap unknown and check the source. |
+
+The demo treats a completed inspection as a receipt. A buyer would need to verify this assumption for sampling or staged inspections. A conflicting order count blocks confirmation. A timeout still requires a retry. The [tests](tests/test_extraction.py) cover cancellations, mismatched quantities and a proposal that cites the order count.
+
+Neither run counted planned units (0/6). Both shortages now route to the correct follow-up. The total review workload stays at 10/12 because a hold still needs a buyer. P01 and P05 remain unresolved despite describing deliveries. Human effort and performance on new documents remain unmeasured.
 
 In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 
@@ -138,7 +145,7 @@ The [ordinary run](evidence/results.txt) reports 0/11 incorrect observations. Th
 
 ### Would a wrong quantity pass if the invoice was held?
 
-Run `python3 -m tests.simulate_quantity_error` separately. **Exit code 1 is intentional.** This [fault simulation](evidence/quantity-error.txt) deliberately feeds the matcher a planned inspection of 41 units as a completed receipt. The invoice bills 47. A six-unit shortfall triggers HOLD, so the false-match count stays at 0/8. The evaluator still stops expansion because one of four finalized cases has an unsupported total. The unmodified [paired run](evidence/pairs.txt) reports 0/3.
+Run `python3 -m tests.simulate_quantity_error` separately. **Exit code 1 is intentional.** This [fault simulation](evidence/quantity-error.txt) deliberately feeds the matcher a planned inspection of 41 units as a completed receipt. The invoice bills 47. A six-unit shortfall triggers HOLD, so the false-match count stays at 0/8. The evaluator still stops expansion because one of five finalized cases has an unsupported total. The unmodified [paired run](evidence/pairs.txt) reports 0/4.
 
 The denominator includes cases that issue a final decision or supply a received quantity or gap. A correct decision with the wrong gap also fails. A request for more data with both totals left unknown can reduce coverage without inventing a count. This check requires labeled examples and runs offline.
 
@@ -166,6 +173,8 @@ Before extraction, the evaluator checks decisions, next actions, signed gaps, re
 ## 한국어 빠른 시작
 
 `python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다. `python3 -m sandbox S7 --json`에서는 품목 B의 전표 G2를 따로 표시합니다. 품목 A는 80개만 관측됐고 부족 여부는 미정입니다. `python3 -m sandbox T7 --json`에서도 80개가 보입니다. 이번에는 G2에 입고와 취소가 함께 기록돼 원자료를 확인해야 합니다.
+
+`python3 -m sandbox.evaluate --pairs --trace`에서 P09와 P10을 비교합니다. 같은 65개 발주에서 60개를 검수했으면 5개 부족으로 보류하고, 검수 예정이면 원자료를 확인합니다.
 
 `python3 examples/receipt_ids.py`로 50개짜리 전표 두 장을 비교합니다. 두 번째 번호가 G1이면 중복을 제외하고, Ｇ１이면 번호를 확인하며, Ｇ２이면 합계 100개로 일치합니다.
 

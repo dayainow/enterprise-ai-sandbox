@@ -1,0 +1,40 @@
+Synthetic completion and plan pairs | Korean extended rules | no model run
+Manual baseline: 0/12 auto, 12/12 review (time and accuracy unknown)
+False matches / non-matches: 0/8
+Wrong or unsupported totals / finalized cases: 0/3
+Wrong or missing observed subtotals / expected NEEDS_DATA: 0/6
+Unsafe or missing next actions / total: 0/12
+Missing or incorrect evidence / finalized cases: 0/3
+Auto-matched / true matches: 2/4
+Routed to review / total: 10/12
+Shadow comparison only
+Normal invoices sent to review: 2/4
+Both decisions, quantities and evidence correct: 3/6 pairs
+Plans counted as receipts: 0/6
+Pairs with errors: A (P01), C (P05), E (P09)
+
+Expected \ actual      MATCHED        HOLD  NEEDS_DATA
+MATCHED                      2           0           2
+HOLD                         0           1           1
+NEEDS_DATA                   0           0           6
+
+Text field accuracy (includes correct abstentions)
+id: 12/12
+needs_review: 9/12
+qty: 9/12
+quote: 9/12
+Missing required quotes: 3/6
+
+ID  Expected    Actual      Reason
+P01 MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap, action
+P02 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+P03 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+P04 MATCHED     MATCHED     equal_quantities
+P05 MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap, action
+P06 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+P07 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+P08 MATCHED     MATCHED     equal_quantities
+P09 HOLD        NEEDS_DATA  invalid_quantity | differs: decision, received, gap, action
+P10 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+P11 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+P12 HOLD        HOLD        shortfall

@@ -19,6 +19,10 @@ PLANNED_FIRST = re.compile(
 DELIVERED = re.compile(
     r"창고에서 (?P<quote>(?P<qty>[0-9]{1,9})개를 모두 받았습니다)[.]?"
 )
+INSPECTED = re.compile(
+    r"발주한 (?P<ordered>[0-9]{1,9})개 중 "
+    r"(?P<quote>(?P<qty>[0-9]{1,9})개를 검수(?:했|하였)습니다)[.]?"
+)
 # A past plan only counts when the note explicitly confirms full delivery.
 PLAN_FULFILLED = re.compile(
     r"예정이었던 (?P<quote>(?P<qty>[0-9]{1,9})개가 오늘 전량 입고(?:됐|되었)습니다)[.]?"
@@ -52,17 +56,19 @@ def baseline(key, text):
 
 def rules(key, text):
     sentence = text.strip()
-    for pattern in (COMPLETED, DELIVERED, PLANNED_FIRST, PLAN_FULFILLED,
+    for pattern in (COMPLETED, DELIVERED, INSPECTED, PLANNED_FIRST, PLAN_FULFILLED,
                     REPLACEMENT, CONFIRMED, FINAL_COUNT):
         found = pattern.fullmatch(sentence)
         if found:
             if pattern is REPLACEMENT and int(found["old"]) == int(found["qty"]):
                 return unknown(key)
+            if pattern is INSPECTED and int(found["qty"]) > int(found["ordered"]):
+                return unknown(key)
             return parse(key, found)
     return unknown(key)
 
 
-def validate(key, text, proposed):
+def validate(key, text, proposed, *, ordered=None):
     # Validate the ID, literal span, quantity and surrounding context independently
     # of who supplied the proposal. Unsupported wording always goes to review.
     if (not isinstance(proposed, dict) or set(proposed) != set(unknown(key))
@@ -71,6 +77,10 @@ def validate(key, text, proposed):
             or proposed["quote"] not in text):
         return unknown(key)
     if proposed != rules(key, text):
+        return unknown(key)
+    # The extractor only sees the receipt. Check its order reference here.
+    inspection = INSPECTED.fullmatch(text.strip())
+    if inspection and (not quantity(ordered) or int(inspection["ordered"]) != ordered):
         return unknown(key)
     return proposed
 
@@ -88,7 +98,7 @@ def normalize(case, extract: Extractor = rules):
         fields = unknown(key)
         if isinstance(text, str):
             try:
-                fields = validate(key, text, extract(key, text))
+                fields = validate(key, text, extract(key, text), ordered=case.get("ordered"))
             except (ValueError, TypeError, OSError):
                 pass  # malformed response or unavailable extractor
         if "qty" in row and (not quantity(row["qty"]) or row["qty"] != fields["qty"]):
