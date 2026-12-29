@@ -35,6 +35,34 @@ class Review(unittest.TestCase):
         with sqlite3.connect(self.db) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM reviews").fetchone()[0], 1)
 
+    def test_same_memo_on_two_timeouts_survives_an_immediate_retry_of_each(self):
+        memo = "누락 페이지 확인 요청"
+        partial = dict(self.first, complete=False, source_error="timeout")
+        earlier = dict(partial, snapshot_seq=0)
+        later = dict(partial, snapshot_seq=1, receipts=[dict(id="G1", qty=90)])
+        for case in (earlier, earlier, later, later):
+            self.save(case, memo)
+        with self.assertRaises(SnapshotError):
+            self.save(earlier, "늦은 메모")
+        self.save(dict(self.first, snapshot_seq=2, receipts=later["receipts"]))
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
+        original, latest, notes = map(json.loads, row)
+        self.assertEqual(original["result"]["observed"], 80)
+        self.assertIsNone(original["result"]["gap"])
+        self.assertEqual(latest["result"]["gap"], 10)
+        self.assertEqual(notes, [dict(snapshot_seq=seq, action="입고 내역 재조회", memo=memo)
+                                 for seq in (0, 1)])
+
+    def test_untagged_note_is_never_assigned_to_a_later_snapshot(self):
+        first = self.save(self.first, "전표 요청")
+        numbered = dict(self.first, snapshot_seq=0)
+        self.save(numbered)
+        state = self.save(numbered, "전표 요청")
+        self.assertEqual(state["notes"], first["notes"] + [
+            dict(action="추가 입고 전표 확인", memo="전표 요청", snapshot_seq=0)])
+        self.assertEqual(state, self.save(numbered, "전표 요청"))
+
     def test_keep_original_after_update(self):
         initial = self.save(self.first, "문의")
         later = self.save(dict(self.first, complete=False), "재조회")
@@ -165,7 +193,8 @@ class Review(unittest.TestCase):
             latest, = db.execute("SELECT latest FROM reviews").fetchone()
         self.assertEqual(json.loads(latest)["result"], run(partial)["result"])
         self.assertEqual(state["first"], initial["first"])
-        self.assertEqual(state["notes"][-1], dict(action="입고 내역 재조회", memo="다시 조회"))
+        self.assertEqual(state["notes"][-1], dict(action="입고 내역 재조회", memo="다시 조회",
+                                                 snapshot_seq=3))
 
     def test_review_checks_evidence_and_action_even_when_decision_agrees(self):
         case = dict(self.first, receipts=[dict(id="R", text="80개 검수 완료")])
@@ -261,6 +290,13 @@ class Review(unittest.TestCase):
         self.assertIn("이 자료의 첫 판정 | G1, G2 | 관측 80", comparison)
         self.assertIn("최초 판정 | G1 | 관측 80", comparison)
         self.assertIn("조회 순번 2 유지 · 최초 판정과 메모 2 건 보존", comparison)
+        repeated = output.split("같은 메모 재전송 |")[1]
+        self.assertIn("조회 0 · 관측 80 · 저장 직후 메모 1 건 · 재전송 후 1 건", repeated)
+        self.assertIn("조회 1 · 관측 90 · 저장 직후 메모 2 건 · 재전송 후 2 건", repeated)
+        self.assertIn("입고 90 · 10개 부족 | HOLD", repeated)
+        self.assertIn("검토함 · 현재 조회 2", repeated)
+        for seq in (0, 1):
+            self.assertEqual(repeated.count(f"조회 {seq} | 입고 내역 재조회 → 누락 페이지 확인 요청"), 1)
         self.assertIn("저장 거부 | 현재 조회 자료와 판정이 일치하지 않습니다.", output)
         self.assertIn("저장 유지 | 순번 4", output)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))

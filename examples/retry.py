@@ -78,6 +78,29 @@ def replay():
                 print(proc.stdout, end="")
         check_mixed_retry(work / ".sandbox/review.db")
         check_same_input(work, purchase, document, initial)
+        check_repeated_note(work, initial)
+
+
+def check_repeated_note(work, initial):
+    print("\n같은 메모 재전송 | 시간 초과 두 번 뒤 조회 완료")
+    path = work / "notes.db"
+    page = work / "examples/s1/receipts.json"
+    command = [sys.executable, "-m", "sandbox", "NOTES", "--db", path.name]
+    source = dict(initial, case_id="NOTES")
+    for seq, qty in ((0, 80), (1, 90)):
+        partial_page = dict(source, snapshot_seq=seq, complete=False, source_error="timeout",
+                            receipts=[dict(id="G1", qty=qty)])
+        page.write_text(json.dumps(partial_page), encoding="utf8")
+        counts = []
+        for _ in range(2):
+            subprocess.check_output([*command, "--note", "누락 페이지 확인 요청"], cwd=work)
+            _, latest, notes, _ = stored_review(path)
+            counts.append(len(notes))
+        print("조회", seq, "· 관측", latest["result"]["observed"],
+              "· 저장 직후 메모", counts[0], "건 · 재전송 후", counts[1], "건")
+    completed = dict(source, snapshot_seq=2, receipts=[dict(id="G1", qty=90)])
+    page.write_text(json.dumps(completed), encoding="utf8")
+    print(subprocess.check_output(command, cwd=work, encoding="utf8"), end="")
 
 
 def check_same_input(work, purchase, bill, initial):

@@ -123,6 +123,10 @@ def review(path, case, result, note=None):
             db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, '[]')", (*key, payload, payload))
         if note:
             entry = dict(action=result["action"], memo=note)
+            # The same request can be made again after a new timeout. Never
+            # infer a sequence for a legacy note from the latest receipt page.
+            if "snapshot_seq" in case:
+                entry["snapshot_seq"] = case["snapshot_seq"]
             if not notes or notes[-1] != entry:
                 notes.append(entry)
                 db.execute("UPDATE reviews SET notes=? WHERE scenario=? AND invoice=?",

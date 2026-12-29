@@ -113,9 +113,12 @@ def main():
             print("동일 자료 재판정 | 입고 자료 변경 없음 · 판정 근거 확인 필요")
             label = "최초 판정" if prior == first["result"] else "이 자료의 첫 판정"
             print(label, "|", summary, "→", prior["action"], "·", reasons)
-        print("검토함 | 담당자", state["status"], "· 메모", len(state["notes"]), "건")
+        seq = record["source"].get("snapshot_seq")
+        heading = "검토함" if seq is None else f"검토함 · 현재 조회 {seq}"
+        print(heading, "| 담당자", state["status"], "· 메모", len(state["notes"]), "건")
         for entry in state["notes"]:
-            print(entry["action"], "→", entry["memo"])
+            prefix = "" if seq is None else f"조회 {entry.get('snapshot_seq', '미상')} | "
+            print(prefix + entry["action"], "→", entry["memo"])
         if first["result"] != record["result"] and first["result"] != prior:
             summary, reasons = describe(first["input"], first["result"])
             print("최초 판정 |", summary, "·", reasons)

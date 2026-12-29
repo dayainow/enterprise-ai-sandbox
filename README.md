@@ -57,6 +57,10 @@ The demo, JSON output and evaluation are read-only. Individual exceptions persis
 
 The replay simulates an earlier reader in a temporary database. For an existing review, the comparison lasts while the latest input stays the same, including its sequence number. Reordering receipts is allowed. A new input starts a fresh comparison. Intermediate decisions and rule versions are not tracked.
 
+**Two timeouts, one repeated request.** In the [last replay](evidence/retry.txt), the buyer records the same request at 80 and 90 observed units. Each immediate resend leaves the count unchanged. The completed query confirms 90 units and a shortage of ten. One review shows the two earlier requests under their original sequence numbers.
+
+The review compares each new note with the last saved action, text and source sequence. Identical consecutive entries for one sequence count once. Without sequence numbers, the tool can only compare the action and text. Earlier notes without a number stay unassigned and display “조회 미상” once numbering starts.
+
 The order and receipt page may omit the `invoice` field. If present, it must match the invoice document exactly. A conflict leaves the observed quantity, confirmed quantity and gap unknown in `--json`. The source retains the supplied references as `order_invoice` or `page_invoice`. The review command exits with status 2 before reading notes or advancing the sequence. Without these references, the join relies on the purchase order and item.
 
 **Conflicting JSON fields.** A receipt containing `"qty":80,"qty":100` used to count as 100. The reader now rejects any repeated field within one object, even if both values agree. The command exits with status 2 and identifies the file and field. This blocks the entire file before a decision, a review update or an evaluation score can be issued. Separate rows with the same receipt ID still follow the matching rules. S3 counts G1 once.
