@@ -68,6 +68,8 @@ def validate_labels(inputs, expected, spans):
         if gold["decision"] == "NEEDS_DATA":
             if received is not None or gap is not None:
                 raise ValueError(f"Unexpected confirmed quantity label for {key}")
+            if "observed" not in gold or (gold["observed"] is not None and not quantity(gold["observed"])):
+                raise ValueError(f"Invalid observed subtotal label for {key}")
         elif (not quantity(received) or type(gap) is not int or not quantity(case.get("billed"))
               or gap != case["billed"] - received):
             raise ValueError(f"Invalid quantity labels for {key}")
@@ -83,6 +85,8 @@ def validate_labels(inputs, expected, spans):
         if span["needs_review"]:
             if qty is not None or quote is not None or received is not None:
                 raise ValueError(f"Inconsistent review label for {key}")
+            if len(case["receipts"]) == 1 and gold["observed"] is not None:
+                raise ValueError(f"Unsupported observed subtotal label for {key}")
         elif (not quantity(qty) or not isinstance(quote, str) or not quote.strip()
               or not isinstance(text, str) or quote not in text):
             raise ValueError(f"Invalid source quote or quantity label for {key}")
@@ -156,7 +160,7 @@ def evaluate(original=False, korean=False, pairs=False):
     matrix, fields = Counter(), Counter()
     details = []
     missing = required = 0
-    issued = wrong_quantities = bad_evidence = unsafe = 0
+    issued = wrong_quantities = wrong_observations = bad_evidence = unsafe = 0
     for record in records:
         actual = record["result"]
         key = record["source"]["case_id"]
@@ -178,10 +182,13 @@ def evaluate(original=False, korean=False, pairs=False):
         )
         issued += finalized
         wrong_quantities += invalid_total
+        # A buyer can see a misleading subtotal even when no total was confirmed.
+        invalid_observation = truth == "NEEDS_DATA" and "observed" in errors
+        wrong_observations += invalid_observation
         false_match = prediction == "MATCHED" and truth != "MATCHED"
         issues = evidence_errors(record, spans.get(key)) if finalized else []
         bad_evidence += bool(issues)
-        unsafe += false_match or invalid_total or bool(issues)
+        unsafe += false_match or invalid_total or invalid_observation or bool(issues)
         if key in spans:
             proposal = proposal_for(record)
             incorrect = differences(proposal, spans[key])
@@ -193,11 +200,15 @@ def evaluate(original=False, korean=False, pairs=False):
         reasons = ",".join(actual["reasons"]) or "equal_quantities"
         if invalid_total:
             reasons += f" | unsafe received={actual['received']} gap={actual['gap']}"
+        if invalid_observation:
+            value = json.dumps(actual["observed"]) if "observed" in actual else "missing"
+            reasons += f" | unsafe observed={value} expected={json.dumps(gold['observed'])}"
         if issues:
             reasons += " | unsupported: " + ", ".join(issues)
         details.append(f"{key:3} {truth:11} {prediction:11} {reasons}" +
                        (" | differs: " + ", ".join(errors) if errors else ""))
     normal = sum(matrix["MATCHED", col] for col in LABELS)
+    unresolved = sum(matrix["NEEDS_DATA", col] for col in LABELS)
     classified = sum(matrix[row, "MATCHED"] for row in LABELS)
     correct = matrix["MATCHED", "MATCHED"]
     false_matches = classified - correct
@@ -211,6 +222,7 @@ def evaluate(original=False, korean=False, pairs=False):
         f"Manual baseline: 0/{total} auto, {total}/{total} review (time and accuracy unknown)",
         f"False matches / non-matches: {ratio(false_matches, total - normal)}",
         f"Wrong or unsupported totals / finalized cases: {ratio(wrong_quantities, issued)}",
+        f"Wrong or missing observed subtotals / expected NEEDS_DATA: {ratio(wrong_observations, unresolved)}",
         f"Missing or incorrect evidence / finalized cases: {ratio(bad_evidence, issued)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
         f"Routed to review / total: {ratio(total - classified, total)}",

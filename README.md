@@ -33,7 +33,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox T7 --json` | Compare the 20-unit G2 entry with its cancellation note and check the remaining subtotal. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
-| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match, an unsupported total or missing evidence on a finalized case exits with status 1. |
+| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). Exit status 1 flags a false match, an unsupported total, an incorrect observed subtotal on a labeled NEEDS_DATA case or missing evidence on a finalized case. |
 | `python3 -m sandbox.evaluate --korean` | Reproduce the [separate 12-note evaluation](evidence/korean.txt) with the same rules. |
 | `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
@@ -110,6 +110,12 @@ Run `python3 -m sandbox.evaluate --pairs --trace` to inspect P01 and P02. “입
 The [paired evaluation](evidence/pairs.txt) passed **3/6 pairs**. No planned quantity was counted (0/6), yet two of four normal invoices went to review. One of two shortages needed source verification. This result measures the cost of a conservative rule on this sample. Actual labor time and customer accuracy remain unknown.
 
 In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
+
+### Can a correct decision hide a wrong subtotal?
+
+Run `python3 -m tests.simulate_observation_error`. The [simulation](evidence/observation-error.txt) restores G2's disputed 20 units to the display. T7 still requests a source check and leaves both confirmed values null. All 20 decisions remain correct. The evaluator catches the displayed 100 against the expected 80 and exits with status 1.
+
+The [ordinary run](evidence/results.txt) reports 0/11 incorrect observations. The simulation reports 1/11. The denominator includes every case labeled NEEDS_DATA, regardless of the prediction. Each label must specify a nonnegative integer or an explicit null. A missing field fails the check. The rules for finalized totals are separate.
 
 ### Would a wrong quantity pass if the invoice was held?
 

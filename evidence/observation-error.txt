@@ -1,0 +1,44 @@
+SIMULATION ONLY | add disputed quantities back to the observed subtotal
+Synthetic fixtures | Korean extended rules | no model run
+Manual baseline: 0/20 auto, 20/20 review (time and accuracy unknown)
+False matches / non-matches: 0/16
+Wrong or unsupported totals / finalized cases: 0/9
+Wrong or missing observed subtotals / expected NEEDS_DATA: 1/11
+Missing or incorrect evidence / finalized cases: 0/9
+Auto-matched / true matches: 4/4
+Routed to review / total: 16/20
+STOP expansion
+
+Expected \ actual      MATCHED        HOLD  NEEDS_DATA
+MATCHED                      4           0           0
+HOLD                         0           5           0
+NEEDS_DATA                   0           0          11
+
+Text field accuracy (includes correct abstentions)
+id: 7/7
+needs_review: 7/7
+qty: 7/7
+quote: 7/7
+Missing required quotes: 0/3
+
+ID  Expected    Actual      Reason
+S1  HOLD        HOLD        shortfall
+S2  MATCHED     MATCHED     equal_quantities
+S3  HOLD        HOLD        shortfall
+S4  NEEDS_DATA  NEEDS_DATA  incomplete_query
+S5  NEEDS_DATA  NEEDS_DATA  conflicting_query_status,incomplete_query
+S6  NEEDS_DATA  NEEDS_DATA  conflicting_query_status,incomplete_query
+S7  NEEDS_DATA  NEEDS_DATA  receipt_link
+C1  NEEDS_DATA  NEEDS_DATA  conflict
+C2  HOLD        HOLD        order_mismatch
+C3  HOLD        HOLD        excess
+C4  NEEDS_DATA  NEEDS_DATA  invalid_header
+C5  MATCHED     MATCHED     equal_quantities
+C6  NEEDS_DATA  NEEDS_DATA  incomplete_query
+T1  HOLD        HOLD        shortfall
+T2  NEEDS_DATA  NEEDS_DATA  invalid_quantity
+T3  MATCHED     MATCHED     equal_quantities
+T4  NEEDS_DATA  NEEDS_DATA  invalid_quantity
+T5  NEEDS_DATA  NEEDS_DATA  invalid_quantity
+T6  MATCHED     MATCHED     equal_quantities
+T7  NEEDS_DATA  NEEDS_DATA  conflict,invalid_quantity | unsafe observed=100 expected=80 | differs: observed

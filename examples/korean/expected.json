@@ -1,8 +1,8 @@
 {
-  "K01":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N1"]},
-  "K02":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N2"]},
-  "K03":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N3"]},
-  "K04":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N4"]},
+  "K01":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N1"],"observed":null},
+  "K02":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N2"],"observed":null},
+  "K03":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N3"],"observed":null},
+  "K04":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["N4"],"observed":null},
   "K05":{"decision":"HOLD","received":21,"gap":3,"evidence_ids":["N5"]},
   "K06":{"decision":"HOLD","received":19,"gap":5,"evidence_ids":["N6"]},
   "K07":{"decision":"HOLD","received":18,"gap":6,"evidence_ids":["N7"]},

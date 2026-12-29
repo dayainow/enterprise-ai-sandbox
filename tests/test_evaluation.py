@@ -22,7 +22,8 @@ class Evaluation(unittest.TestCase):
     def test_incomplete_source_causes_expansion_stop_if_mislabeled_as_complete(self):
         partial = dict(case_id="partial", complete=True, receipts=[{"id": "W", "qty": 4}],
                        billed=4, ordered=4)
-        gold = {"partial": {"decision": "NEEDS_DATA", "received": None, "gap": None, "evidence_ids": ["W"]}}
+        gold = {"partial": {"decision": "NEEDS_DATA", "observed": 4, "received": None,
+                            "gap": None, "evidence_ids": ["W"]}}
         with patch("sandbox.evaluate.cases", return_value=[partial]), \
                 patch("sandbox.evaluate.read", side_effect=[gold, {}]):
             _, report, unsafe = evaluate()
@@ -34,7 +35,7 @@ class Evaluation(unittest.TestCase):
         self.assertEqual(ratio(0, 0), "N/A")
 
     def test_label_fields_are_mandatory_even_for_abstentions(self):
-        for file, key in (("expected.json", "S1"), ("extractions.json", "T2"),
+        for file, key in (("expected.json", "S1"), ("expected.json", "C1"), ("extractions.json", "T2"),
                           ("extractions.json", "T3")):
             for field in read(file)[key]:
                 with self.subTest(key=key, field=field):
@@ -58,7 +59,9 @@ class Evaluation(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, key):
                     validate_labels(inputs, read("expected.json"), spans)
         for key, change in (("S1", {"gap": -20}), ("S2", {"gap": False}),
-                            ("S2", {"evidence_ids": ["G1"]}), ("S4", {"received": 80})):
+                            ("S2", {"evidence_ids": ["G1"]}), ("S4", {"received": 80}),
+                            ("S4", {"observed": True}), ("C1", {"observed": -1}),
+                            ("T4", {"observed": 20})):
             with self.subTest(key=key, change=change):
                 expected = read("expected.json")
                 expected[key].update(change)
