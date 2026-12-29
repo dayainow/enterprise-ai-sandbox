@@ -17,11 +17,23 @@ def unknown(key):
     return dict(id=key, qty=None, quote=None, needs_review=True)
 
 
-def baseline(key, text):
-    found = COMPLETED.fullmatch(text.strip())
+DELIVERED = re.compile(
+    r"창고에서 (?P<quote>(?P<qty>[0-9]{1,9})개를 모두 받았습니다)[.]?"
+)
+
+
+def parse(key, found):
     if not found:
         return unknown(key)
     return dict(id=key, qty=int(found["qty"]), quote=found["quote"], needs_review=False)
+
+
+def baseline(key, text):
+    return parse(key, COMPLETED.fullmatch(text.strip()))
+
+
+def rules(key, text):
+    return parse(key, DELIVERED.fullmatch(text.strip()) or COMPLETED.fullmatch(text.strip()))
 
 
 def validate(key, text, proposed):
@@ -32,12 +44,12 @@ def validate(key, text, proposed):
             or not quantity(proposed["qty"]) or not isinstance(proposed["quote"], str)
             or proposed["quote"] not in text):
         return unknown(key)
-    if proposed != baseline(key, text):
+    if proposed != rules(key, text):
         return unknown(key)
     return proposed
 
 
-def normalize(case, extract: Extractor = baseline):
+def normalize(case, extract: Extractor = rules):
     rows = case.get("receipts")
     if not isinstance(rows, list):
         return case, []

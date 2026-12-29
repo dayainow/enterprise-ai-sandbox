@@ -18,8 +18,12 @@ def show(record):
         detail = f"입고 {result['received']} · {difference}"
     print(f"{ids} | {detail} | {result['decision']} → {result['action']}")
     if result["reasons"]:
-        print("근거 |", ", ".join(result["reasons"]), case.get("source_error", "") or "·",
-              "중복 제외", result["duplicates"])
+        details = list(result["reasons"])
+        if case.get("source_error"):
+            details.append(case["source_error"])
+        if result["duplicates"]:
+            details.append(f"중복 제외 {result['duplicates']}건")
+        print("근거 |", " · ".join(details))
     for fields in record["extracted"]:
         print("원문 |", fields["quote"] or "수량 확인 필요")
 
@@ -35,17 +39,20 @@ def main():
         parser.error("개별 검토 건에만 빈칸이 아닌 메모를 남길 수 있습니다.")
     catalog = {case["case_id"]: case for case in cases()}
     demo = args.scenario == "demo"
-    for key in (["S1", "S4", "S2", "T1"] if demo else [args.scenario]):
+    sequence = ["S1", "S4", "S2", "T1"] if demo else [args.scenario]
+    for index, key in enumerate(sequence):
         if key not in catalog:
             parser.error("알 수 없는 사례")
         record = run(catalog[key])
         if args.json:
             print(json.dumps(record, ensure_ascii=False, sort_keys=True))
             continue
+        if index:
+            print()
         show(record)
         if demo:
-            print()
-        elif record["result"]["decision"] != "MATCHED":
+            continue
+        if record["result"]["decision"] != "MATCHED":
             state = review(args.db, catalog[key], record["result"], args.note)
             print("검토함 |", state["status"], "· 메모", len(state["notes"]), "건")
             for entry in state["notes"]:

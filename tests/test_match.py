@@ -15,12 +15,6 @@ class Matching(unittest.TestCase):
         for case in cases():
             with self.subTest(case=case["case_id"]):
                 result = run(case)["result"]
-                if case["case_id"] == "T6":
-                    # Known miss: measure it in the evaluation, never accept a false match.
-                    self.assertIn(result["decision"], ("NEEDS_DATA", "MATCHED"))
-                    if result["decision"] == "NEEDS_DATA":
-                        self.assertIsNone(result["received"])
-                        continue
                 for key, expected in gold[case["case_id"]].items():
                     self.assertEqual(result[key], expected)
 

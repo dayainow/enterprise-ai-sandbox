@@ -42,3 +42,17 @@ class Extraction(unittest.TestCase):
             self.row["text"] = "10개 입고 완료" + suffix
             proposal = dict(id=self.row["id"], qty=10, quote="10개 입고 완료", needs_review=False)
             self.assertEqual(run(self.case, lambda *_: proposal)["result"]["decision"], "NEEDS_DATA")
+
+    def test_new_phrase_with_unseen_quantity(self):
+        self.row["text"] = "창고에서 10개를 모두 받았습니다."
+        result = run(self.case)
+        self.assertEqual(result["result"]["decision"], "MATCHED")
+        self.assertEqual(result["extracted"][0]["quote"], "10개를 모두 받았습니다")
+
+    def test_new_phrase_requires_full_context(self):
+        for text in ("창고에서 10개를 모두 받았습니다. 이후 반품",
+                     "창고에서 10개를 모두 받았습니다. 취소",
+                     "예시: 창고에서 10개를 모두 받았습니다.",
+                     "창고에서 10개를 모두 받을 예정입니다."):
+            self.row["text"] = text
+            self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")

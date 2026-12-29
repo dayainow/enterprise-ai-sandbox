@@ -4,6 +4,7 @@ import json
 from collections import Counter
 
 from .examples import cases, read, run
+from .extraction import baseline, rules
 
 LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
 
@@ -12,8 +13,9 @@ def ratio(n, d):
     return f"{n}/{d}" if d else "N/A"
 
 
-def evaluate():
-    records = [run(case) for case in cases()]
+def evaluate(original=False):
+    extractor = baseline if original else rules
+    records = [run(case, extractor) for case in cases()]
     expected, spans = read("expected.json"), read("extractions.json")
     keys = [record["result"]["case_id"] for record in records]
     if len(set(keys)) != len(keys) or set(keys) != set(expected):
@@ -48,8 +50,9 @@ def evaluate():
     correct = matrix["MATCHED", "MATCHED"]
     false_matches = classified - correct
     total = len(records)
+    version = "pattern baseline" if original else "extended rules"
     lines = [
-        "Synthetic fixtures | Korean pattern baseline | no model run",
+        f"Synthetic fixtures | Korean {version} | no model run",
         f"Manual baseline: 0/{total} auto, {total}/{total} review (time and accuracy unknown)",
         f"False matches / non-matches: {ratio(false_matches, total - normal)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
@@ -69,8 +72,9 @@ def evaluate():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--trace", action="store_true", help="JSON Lines, one per input")
+    parser.add_argument("--baseline", action="store_true", help="original Korean pattern")
     args = parser.parse_args()
-    records, report, unsafe = evaluate()
+    records, report, unsafe = evaluate(args.baseline)
     if args.trace:
         for record in records:
             print(json.dumps(record, ensure_ascii=False, sort_keys=True))

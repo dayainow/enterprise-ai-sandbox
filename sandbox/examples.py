@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from .extraction import baseline, normalize
+from .extraction import normalize, rules
 from .matching import connect, match
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
@@ -19,7 +19,7 @@ def cases():
         yield {"po": "PO-17", "invoice": "INV-17", "item": "A", **case}
 
 
-def run(case, extract=baseline):
+def run(case, extract=rules):
     normalized, fields = normalize(case, extract)
     result = match(normalized)
     return dict(source=case, extracted=fields, normalized=normalized, result=result)
