@@ -1,0 +1,32 @@
+Separate synthetic Korean notes | Korean extended rules | no model run
+Manual baseline: 0/12 auto, 12/12 review (time and accuracy unknown)
+False matches / non-matches: 0/8
+Auto-matched / true matches: 3/4
+Routed to review / total: 9/12
+Shadow comparison only
+
+Expected \ actual      MATCHED        HOLD  NEEDS_DATA
+MATCHED                      3           0           1
+HOLD                         0           4           0
+NEEDS_DATA                   0           0           4
+
+Text field accuracy (includes correct abstentions)
+id: 12/12
+needs_review: 11/12
+qty: 11/12
+quote: 11/12
+Missing required quotes: 1/8
+
+ID  Expected    Actual      Reason
+K01 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+K02 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+K03 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+K04 NEEDS_DATA  NEEDS_DATA  invalid_quantity
+K05 HOLD        HOLD        shortfall
+K06 HOLD        HOLD        shortfall
+K07 HOLD        HOLD        shortfall
+K08 HOLD        HOLD        shortfall
+K09 MATCHED     MATCHED     equal_quantities
+K10 MATCHED     MATCHED     equal_quantities
+K11 MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap
+K12 MATCHED     MATCHED     equal_quantities

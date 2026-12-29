@@ -19,6 +19,10 @@ PLANNED_FIRST = re.compile(
 DELIVERED = re.compile(
     r"창고에서 (?P<quote>(?P<qty>[0-9]{1,9})개를 모두 받았습니다)[.]?"
 )
+# A past plan only counts when the note explicitly confirms full delivery.
+PLAN_FULFILLED = re.compile(
+    r"예정이었던 (?P<quote>(?P<qty>[0-9]{1,9})개가 오늘 전량 입고(?:됐|되었)습니다)[.]?"
+)
 # Bind both clauses to the same operation. The negated amount is never evidence.
 REPLACEMENT = re.compile(
     r"(?P<old>[0-9]{1,9})개 (?P<operation>입고|검수) 완료가 아니라 "
@@ -48,7 +52,8 @@ def baseline(key, text):
 
 def rules(key, text):
     sentence = text.strip()
-    for pattern in (COMPLETED, DELIVERED, PLANNED_FIRST, REPLACEMENT, CONFIRMED, FINAL_COUNT):
+    for pattern in (COMPLETED, DELIVERED, PLANNED_FIRST, PLAN_FULFILLED,
+                    REPLACEMENT, CONFIRMED, FINAL_COUNT):
         found = pattern.fullmatch(sentence)
         if found:
             if pattern is REPLACEMENT and int(found["old"]) == int(found["qty"]):

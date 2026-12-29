@@ -71,9 +71,12 @@ Compare `python3 -m sandbox K03 --json` with `python3 -m sandbox K05 --json`. K0
 | --- | ---: | ---: | ---: | ---: |
 | [Initial](evidence/korean-before-planned-first.txt) | 1/4 | 2/4 | 5/8 | 10/12 |
 | [Plan first](evidence/korean-before-corrections.txt) | 2/4 | 2/4 | 4/8 | 10/12 |
-| [Plan first and explicit corrections](evidence/korean.txt) | 4/4 | 3/4 | 1/8 | 9/12 |
+| [Plan first and explicit corrections](evidence/korean-before-fulfilled.txt) | 4/4 | 3/4 | 1/8 | 9/12 |
+| [Also recognize fulfilled plans](evidence/korean.txt) | 4/4 | 4/4 | 0/8 | 8/12 |
 
-False matches stayed at 0/8. We tuned these rules on the same notes, so the results measure regression coverage. K11 still needs source review because its wording for a previously planned delivery falls outside the accepted patterns.
+False matches stayed at 0/8. We tuned these rules on the same notes, so the results measure regression coverage. Run `python3 -m sandbox K11 --json` to inspect the quote “24개가 오늘 전량 입고됐습니다”. The past plan alone provides no evidence of delivery. The [paired tests](tests/test_extraction.py) vary the verb while keeping the count fixed, then check cancellation and timeout handling.
+
+**A remaining miss.** In a separate synthetic check, “입고 예정이던 37개를 오늘 모두 받았습니다” still went to source review, just like “입고 예정이던 37개를 오늘 모두 받을 예정입니다”. The first sentence reports actual receipt. Matching all twelve examples does not establish accuracy on other wording.
 
 In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 

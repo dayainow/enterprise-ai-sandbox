@@ -15,6 +15,37 @@ class Extraction(unittest.TestCase):
         self.assertEqual(record["result"]["gap"], 2)
         self.assertEqual(record["result"]["decision"], "HOLD")
 
+    def test_previous_plan_needs_an_explicit_completed_delivery(self):
+        for qty, ending in ((10, "입고됐습니다"), (7, "입고되었습니다")):
+            clause = f"{qty}개가 오늘 전량 "
+            for verb, decision in ((ending, "MATCHED" if qty == 10 else "HOLD"),
+                                   ("입고될 예정입니다", "NEEDS_DATA"),
+                                   ("입고되지 않았습니다", "NEEDS_DATA")):
+                with self.subTest(qty=qty, verb=verb):
+                    self.row["text"] = f"예정이었던 {clause}{verb}."
+                    record = run(self.case)
+                    result = record["result"]
+                    self.assertEqual(result["decision"], decision)
+                    confirmed = decision != "NEEDS_DATA"
+                    self.assertEqual(result["received"], qty if confirmed else None)
+                    self.assertEqual(result["gap"], 10 - qty if confirmed else None)
+                    self.assertEqual(record["extracted"][0]["quote"],
+                                     clause + verb if confirmed else None)
+
+    def test_previous_plan_quote_cannot_override_context_or_timeout(self):
+        quote = "10개가 오늘 전량 입고됐습니다"
+        self.row["text"] = f"예정이었던 {quote}."
+        partial = run(dict(self.case, complete=False))["result"]
+        self.assertEqual(partial["observed"], 10)
+        self.assertIsNone(partial["received"])
+        self.assertEqual(partial["action"], "입고 내역 재조회")
+        proposal = dict(id="A-22", qty=10, quote=quote, needs_review=False)
+        for suffix in (" 이후 전량 반품.", " 위 기록은 취소합니다.", " 수량 정정 중입니다."):
+            self.row["text"] = f"예정이었던 {quote}.{suffix}"
+            for record in (run(self.case), run(self.case, lambda *_: proposal)):
+                self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                self.assertIsNone(record["extracted"][0]["quote"])
+
     def test_future_clause_order_preserves_only_completed_evidence(self):
         for future, received, kind, when in [(2, 8, "검수", "다음 주"),
                                              (7, 3, "입고", "수요일"),
