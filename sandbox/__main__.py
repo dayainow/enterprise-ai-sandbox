@@ -1,5 +1,7 @@
 import argparse
 import json
+import sys
+from itertools import chain
 
 from .examples import cases, run
 from .matching import identifier
@@ -41,16 +43,27 @@ def show(record):
                 print("원문 |", fields["quote"])
 
 
-def catalog_for(inputs):
+def catalog_for(inputs, requested):
+    """Resolve all requested IDs before any output or review write."""
     catalog = {}
+    duplicates = set()
+    malformed = 0
     for case in inputs:
         key = case.get("case_id")
         if not identifier(key):
-            raise SnapshotError("사례 ID가 없거나 형식이 올바르지 않습니다.")
-        if key in catalog:
-            raise SnapshotError("사례 ID가 중복되어 대상을 선택할 수 없습니다.")
-        catalog[key] = case
-    return catalog
+            malformed += 1
+        elif key in catalog:
+            duplicates.add(key)
+        else:
+            catalog[key] = case
+    if duplicates.intersection(requested):
+        raise SnapshotError("요청한 사례 ID가 중복되어 대상을 선택할 수 없습니다.")
+    if any(not identifier(key) or key not in catalog for key in requested):
+        raise SnapshotError("요청한 사례 ID를 확인하세요.")
+    if malformed or duplicates:
+        print(f"선택 대상 외 자료 오류 | ID 누락·형식 오류 {malformed}건 · 중복 ID {len(duplicates)}개",
+              file=sys.stderr)
+    return {key: catalog[key] for key in requested}
 
 
 def main():
@@ -63,16 +76,12 @@ def main():
     if args.note is not None and (args.json or args.scenario == "demo" or not args.note.strip()):
         parser.error("개별 검토 건에만 빈칸이 아닌 메모를 남길 수 있습니다.")
     demo = args.scenario == "demo"
+    sequence = ["S1", "S4", "S2", "T1"] if demo else [args.scenario]
     try:
-        catalog = catalog_for(cases())
-        if not demo and args.scenario not in catalog:
-            catalog = catalog_for(cases(korean=True))
+        catalog = catalog_for(chain(cases(), cases(korean=True)), sequence)
     except SnapshotError as error:
         parser.exit(2, f"{error}\n")
-    sequence = ["S1", "S4", "S2", "T1"] if demo else [args.scenario]
     for index, key in enumerate(sequence):
-        if key not in catalog:
-            parser.error("알 수 없는 사례")
         record = run(catalog[key])
         if args.json:
             print(json.dumps(record, ensure_ascii=False, sort_keys=True))

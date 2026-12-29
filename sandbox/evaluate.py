@@ -105,6 +105,8 @@ def evaluate(original=False, korean=False, pairs=False):
     prefix = "pairs/" if pairs else "korean/" if korean else ""
     expected, spans = read(prefix + "expected.json"), read(prefix + "extractions.json")
     keys = [record["result"]["case_id"] for record in records]
+    if not all(map(identifier, keys)):
+        raise ValueError("Missing or invalid evaluation case ID")
     if len(set(keys)) != len(keys) or set(keys) != set(expected):
         raise ValueError("Duplicate case or incomplete decision labels")
     text_keys = {r["source"]["case_id"] for r in records if text_rows(r)}
@@ -194,7 +196,10 @@ if __name__ == "__main__":
     datasets.add_argument("--korean", action="store_true", help="evaluate the separate Korean note set")
     datasets.add_argument("--pairs", action="store_true", help="compare completed and planned receipts")
     args = parser.parse_args()
-    records, report, unsafe = evaluate(args.baseline, args.korean, args.pairs)
+    try:
+        records, report, unsafe = evaluate(args.baseline, args.korean, args.pairs)
+    except ValueError as error:
+        parser.error(str(error))
     if args.trace:
         for record in records:
             print(json.dumps(record, ensure_ascii=False, sort_keys=True))

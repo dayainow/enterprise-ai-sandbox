@@ -125,10 +125,12 @@ class Review(unittest.TestCase):
                 db.execute(f"UPDATE {table} SET {field}=?", (raw,))
                 db.commit()
 
-    def test_catalog_does_not_silently_overwrite_duplicate_or_malformed_ids(self):
-        for other in (dict(self.first, invoice="INV-18"), {"case_id": []}, {}):
+    def test_catalog_requires_one_valid_record_for_requested_id(self):
+        with self.assertRaises(SnapshotError):
+            catalog_for([self.first, dict(self.first, invoice="INV-18")], ["S1"])
+        for invalid in ({"case_id": []}, {}):
             with self.assertRaises(SnapshotError):
-                catalog_for([self.first, other])
+                catalog_for([invalid], ["S1"])
 
     def test_match_never_opens_a_review(self):
         full = dict(self.first, receipts=[dict(id="F", qty=100)])

@@ -16,6 +16,10 @@ def cases(korean=False):
         yield connect(*(read("s1/" + name + ".json") for name in ("order", "invoice", "receipts")))
     # Independent snapshots reuse document numbers, never the quantities.
     for case in read("korean/cases.json" if korean else "cases.json"):
+        if not isinstance(case, dict):
+            # Keep the row visible as an invalid ID, including in full evaluation.
+            yield {}
+            continue
         yield {"po": "PO-17", "invoice": "INV-17", "item": "A", **case}
 
 

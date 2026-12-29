@@ -17,6 +17,8 @@ def replay():
         shutil.copytree(ROOT / "sandbox", work / "sandbox", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "examples/s1", work / "examples/s1")
         (work / "examples/cases.json").write_text("[]", encoding="utf8")
+        (work / "examples/korean").mkdir()
+        (work / "examples/korean/cases.json").write_text("[]", encoding="utf8")
         page = work / "examples/s1/receipts.json"
         invoice = work / "examples/s1/invoice.json"
         order = work / "examples/s1/order.json"
