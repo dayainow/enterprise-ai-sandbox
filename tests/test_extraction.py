@@ -95,7 +95,47 @@ class Extraction(unittest.TestCase):
             self.row["text"] = text
             self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")
 
-    def test_unreadable_correction_shows_source_instead_of_zero(self):
+    def test_explicit_correction_uses_only_the_final_quantity(self):
+        for sentence, qty, quote in (
+            ("10개 입고 완료가 아니라 6개 입고 완료입니다.", 6, "6개 입고 완료"),
+            ("3개 검수 완료가 아니라 10개 검수 완료입니다.", 10, "10개 검수 완료"),
+            ("정정합니다. 실제 입고는 8개로 확정됐습니다.", 8, "실제 입고는 8개로 확정됐습니다"),
+            ("수량 정정 후 최종 11개 입고 완료.", 11, "최종 11개 입고 완료"),
+        ):
+            with self.subTest(sentence=sentence):
+                self.row["text"] = sentence
+                record = run(self.case)
+                self.assertEqual(record["extracted"][0]["quote"], quote)
+                self.assertEqual(record["result"]["received"], qty)
+                self.assertEqual(record["result"]["gap"], 10 - qty)
+                self.assertEqual(record["result"]["decision"], "MATCHED" if qty == 10 else "HOLD")
+
+    def test_ambiguous_corrections_never_confirm_an_exact_invoice(self):
+        for sentence in (
+            "10개 입고 완료로 적었으나 수량 정정 중입니다.",
+            "10개 입고 완료가 아니라 010개 입고 완료입니다.",
+            "7개 검수 완료가 아니라 10개 입고 완료입니다.",
+            "8개 입고 완료가 아니라 10개 입고 완료 예정입니다.",
+            "정정합니다. 실제 입고는 10개로 확정됐습니다. 이후 취소",
+            "수량 정정 후 최종 10개 검수 완료가 아닙니다.",
+        ):
+            with self.subTest(sentence=sentence):
+                self.row["text"] = sentence
+                record = run(self.case)
+                self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                self.assertIsNone(record["result"]["received"])
+                self.assertIsNone(record["extracted"][0]["quote"])
+
+    def test_correction_cannot_override_incomplete_query_or_conflict(self):
+        self.row["text"] = "3개 입고 완료가 아니라 10개 입고 완료입니다."
+        partial = run(dict(self.case, complete=False))["result"]
+        self.assertEqual(partial["observed"], 10)
+        self.assertEqual(partial["action"], "입고 내역 재조회")
+        self.assertIsNone(partial["gap"])
+        self.row["qty"] = 3
+        self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")
+
+    def test_rejected_old_quantity_shows_source_instead_of_zero(self):
         from contextlib import redirect_stdout
         from io import StringIO
         from sandbox.__main__ import show

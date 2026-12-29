@@ -38,8 +38,9 @@ class Evaluation(unittest.TestCase):
         self.assertFalse(unsafe)
         self.assertEqual(len(records), 12)
         self.assertIn("False matches / non-matches: 0/8", report)
-        self.assertIn("Auto-matched / true matches: 2/4", report)
-        self.assertIn("Missing required quotes: 4/8", report)
+        self.assertIn("Auto-matched / true matches: 3/4", report)
+        self.assertIn("Missing required quotes: 1/8", report)
+        self.assertIn("Routed to review / total: 9/12", report)
         labels = read("korean/extractions.json")
         expected = read("korean/expected.json")
         self.assertTrue(set(expected).isdisjoint(read("expected.json")))
@@ -51,6 +52,10 @@ class Evaluation(unittest.TestCase):
             self.assertEqual(fields["qty"], expected[key]["received"])
             if fields["quote"]:
                 self.assertIn(fields["quote"], row["text"])
+            if record["result"]["decision"] != "NEEDS_DATA":
+                self.assertEqual(record["extracted"], [fields])
+                for name, value in expected[key].items():
+                    self.assertEqual(record["result"][name], value)
             if expected[key]["decision"] == "NEEDS_DATA":
                 self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
 

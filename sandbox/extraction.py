@@ -19,6 +19,17 @@ PLANNED_FIRST = re.compile(
 DELIVERED = re.compile(
     r"창고에서 (?P<quote>(?P<qty>[0-9]{1,9})개를 모두 받았습니다)[.]?"
 )
+# Bind both clauses to the same operation. The negated amount is never evidence.
+REPLACEMENT = re.compile(
+    r"(?P<old>[0-9]{1,9})개 (?P<operation>입고|검수) 완료가 아니라 "
+    r"(?P<quote>(?P<qty>[0-9]{1,9})개 (?P=operation) 완료)입니다[.]?"
+)
+CONFIRMED = re.compile(
+    r"정정합니다[.] (?P<quote>실제 입고는 (?P<qty>[0-9]{1,9})개로 확정됐습니다)[.]?"
+)
+FINAL_COUNT = re.compile(
+    r"수량 정정 후 (?P<quote>최종 (?P<qty>[0-9]{1,9})개 (?:검수|입고) 완료)[.]?"
+)
 
 
 def unknown(key):
@@ -37,8 +48,13 @@ def baseline(key, text):
 
 def rules(key, text):
     sentence = text.strip()
-    return parse(key, COMPLETED.fullmatch(sentence) or DELIVERED.fullmatch(sentence)
-                 or PLANNED_FIRST.fullmatch(sentence))
+    for pattern in (COMPLETED, DELIVERED, PLANNED_FIRST, REPLACEMENT, CONFIRMED, FINAL_COUNT):
+        found = pattern.fullmatch(sentence)
+        if found:
+            if pattern is REPLACEMENT and int(found["old"]) == int(found["qty"]):
+                return unknown(key)
+            return parse(key, found)
+    return unknown(key)
 
 
 def validate(key, text, proposed):

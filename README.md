@@ -65,9 +65,17 @@ We labeled [12 additional synthetic notes](examples/korean) before the [first ev
 
 Compare `python3 -m sandbox K07 --json` with `python3 -m sandbox K08 --json`. Both notes describe 18 completed units and six planned units. The original rule missed the shortage when the plan came first. The updated rule accepts an explicit plan followed by today's completed receipt. Both notes now yield the exact quote “18개 검수 완료” and a six-unit shortfall.
 
-On the [same 12 notes after tuning](evidence/korean.txt), correctly identified shortages rose from 1/4 to 2/4 and missing required quotes fell from 5/8 to 4/8. False matches remained at 0/8 and automatic matches at 2/4 normal invoices. **Review volume stayed at 10/12** because a shortage still needs a buyer. This regression set cannot predict a customer’s workload.
+Compare `python3 -m sandbox K03 --json` with `python3 -m sandbox K05 --json`. K03 says the correction is pending, so the buyer must verify the source. K05 explicitly replaces 24 with 21. The accepted quote “21개 입고 완료” establishes a three-unit shortfall. The same correction during a timeout still requires a retry.
 
-Try `python3 -m sandbox K05`. The note explicitly corrects 24 units to 21. The current rules cannot parse this correction, so the buyer sees the source sentence and an unknown observation. In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
+| Rules on the same 12 notes | Shortages identified | Normal invoices matched | Missing required quotes | Reviews |
+| --- | ---: | ---: | ---: | ---: |
+| [Initial](evidence/korean-before-planned-first.txt) | 1/4 | 2/4 | 5/8 | 10/12 |
+| [Plan first](evidence/korean-before-corrections.txt) | 2/4 | 2/4 | 4/8 | 10/12 |
+| [Plan first and explicit corrections](evidence/korean.txt) | 4/4 | 3/4 | 1/8 | 9/12 |
+
+False matches stayed at 0/8. We tuned these rules on the same notes, so the results measure regression coverage. K11 still needs source review because its wording for a previously planned delivery falls outside the accepted patterns.
+
+In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 
 ## 90-second walkthrough
 
