@@ -44,6 +44,36 @@ class Review(unittest.TestCase):
         for key in ("invoice", "case_id"):
             self.assertEqual(self.save(dict(self.first, **{key: "other"}))["notes"], [])
 
+    def test_reused_invoice_cannot_move_notes_to_a_different_line(self):
+        original = self.save(self.first, "품목 A 확인")
+        for change in (dict(po="PO-99"), dict(item="B")):
+            other = dict(self.first, **change)
+            with self.subTest(change=change), self.assertRaises(SnapshotError):
+                self.save(other, "다른 품목 메모")
+            with self.assertRaises(SnapshotError):
+                self.save(dict(other, snapshot_seq=2, receipts=[dict(id="F", qty=100)]))
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT latest, notes FROM reviews").fetchall()
+            self.assertEqual(json.loads(row[0]), original["first"])
+            self.assertEqual(json.loads(row[1]), original["notes"])
+            self.assertEqual(db.execute("SELECT count(*) FROM snapshot_heads").fetchone()[0], 0)
+
+    def test_first_numbered_match_binds_invoice_even_without_a_review(self):
+        self.assertIsNone(self.save(dict(self.first, snapshot_seq=1, receipts=[dict(id="F", qty=100)])))
+        with self.assertRaises(SnapshotError):
+            self.save(dict(self.first, snapshot_seq=2, item="B"), "다른 품목")
+        accepted = self.save(dict(self.first, snapshot_seq=2), "정상 갱신")
+        self.assertEqual([n["memo"] for n in accepted["notes"]], ["정상 갱신"])
+
+    def test_unlinked_documents_cannot_read_existing_notes(self):
+        self.save(self.first, "기존 메모")
+        for change in (dict(linked=False), dict(linked="true"), dict(item=None), dict(po=" ")):
+            with self.subTest(change=change), self.assertRaises(SnapshotError):
+                self.save(dict(self.first, **change))
+        for field in ("po", "item"):
+            with self.assertRaises(SnapshotError):
+                self.save({k: v for k, v in self.first.items() if k != field})
+
     def test_unusable_keys_fail_before_creating_a_database(self):
         for key in ("case_id", "invoice"):
             missing = dict(self.first)
@@ -73,16 +103,19 @@ class Review(unittest.TestCase):
             review(self.db, self.first, result)
         self.assertFalse(self.db.exists())
 
-    def test_legacy_numeric_invoice_is_not_reassigned_to_text_invoice(self):
+    def test_conflicting_legacy_identity_is_not_reassigned(self):
         case = dict(self.first, invoice="7", snapshot_seq=1)
         self.save(case, "기존 메모")
-        for table, field in (("reviews", "original"), ("reviews", "latest"),
-                             ("snapshot_heads", "snapshot")):
-            with self.subTest(field=field), closing(sqlite3.connect(self.db)) as db:
+        for table, field, change in (
+                ("reviews", "original", {"invoice": 7}), ("reviews", "latest", {"invoice": 7}),
+                ("snapshot_heads", "snapshot", {"invoice": 7}),
+                ("reviews", "original", {"item": "B"}), ("reviews", "latest", {"po": "PO-99"}),
+                ("snapshot_heads", "snapshot", {"linked": False})):
+            with self.subTest(field=field, change=change), closing(sqlite3.connect(self.db)) as db:
                 raw, = db.execute(f"SELECT {field} FROM {table}").fetchone()
                 stored = json.loads(raw)
                 source = stored if field == "snapshot" else stored["input"]
-                source["invoice"] = 7
+                source.update(change)
                 db.execute(f"UPDATE {table} SET {field}=?", (json.dumps(stored),))
                 db.commit()
                 before = list(db.iterdump())
@@ -137,7 +170,8 @@ class Review(unittest.TestCase):
         self.assertEqual(output.count("page 2 timeout"), 3)
         self.assertIn("조회 순번 4 · 청구번호 누락", output)
         self.assertNotIn("저장 금지", output)
-        self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 2)
+        self.assertIn("기존 청구와 발주번호 또는 품목이 일치하지 않습니다.", output)
+        self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 3)
         self.assertEqual(output.count("MATCHED → 대조 완료"), 1)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))
 

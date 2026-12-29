@@ -8,6 +8,11 @@ def quantity(value):
     return type(value) is int and value >= 0
 
 
+def valid_line(case):
+    return (case.get("linked", True) is True and identifier(case.get("po"))
+            and identifier(case.get("item")))
+
+
 def connect(order, invoice, page):
     linked = all(identifier(order.get(key))
                  and order[key] == invoice.get(key) == page.get(key)
@@ -26,7 +31,7 @@ def connect(order, invoice, page):
 def match(case):
     ordered, billed = case.get("ordered"), case.get("billed")
     errors = []
-    if not case.get("linked", True):
+    if any(k in case for k in ("po", "item", "linked")) and not valid_line(case):
         errors.append("document_link")
     # Minimal quantity-only examples omit document metadata. A document
     # submission must identify its invoice before it can confirm a match.

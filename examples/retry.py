@@ -19,6 +19,8 @@ def replay():
         (work / "examples/cases.json").write_text("[]", encoding="utf8")
         page = work / "examples/s1/receipts.json"
         invoice = work / "examples/s1/invoice.json"
+        order = work / "examples/s1/order.json"
+        purchase = json.loads(order.read_text(encoding="utf8"))
         document = json.loads(invoice.read_text(encoding="utf8"))
         unidentified = {k: v for k, v in document.items() if k != "invoice"}
         initial = json.loads(page.read_text(encoding="utf8"))
@@ -30,13 +32,15 @@ def replay():
             (dict(initial, snapshot_seq=3), document, [], None),
             (dict(full, snapshot_seq=2), document, [], "오래된 결과"),
             (dict(full, snapshot_seq=4), unidentified, ["--note", "저장 금지"], "청구번호"),
+            (dict(full, snapshot_seq=4, item="B"), dict(document, item="B"), [], "기존 청구"),
             (dict(full, snapshot_seq=4), document, [], None),
         ]
         for snapshot, bill, options, rejection in attempts:
             page.write_text(json.dumps(snapshot), encoding="utf8")
             invoice.write_text(json.dumps(bill), encoding="utf8")
+            order.write_text(json.dumps(dict(purchase, item=snapshot["item"])), encoding="utf8")
             seq = snapshot["snapshot_seq"]
-            print(f"조회 순번 {seq} · 청구번호", bill.get("invoice", "누락"))
+            print(f"조회 순번 {seq} · 청구번호", bill.get("invoice", "누락"), "· 품목", snapshot["item"])
             proc = subprocess.run([sys.executable, "-m", "sandbox", "RETRY", *options],
                                   cwd=work, capture_output=True, encoding="utf8")
             if rejection:

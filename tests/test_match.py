@@ -37,6 +37,13 @@ class Matching(unittest.TestCase):
         self.assertEqual(match(dict(self.source, invoice="7"))["decision"], "MATCHED")
         self.assertEqual(match(self.source)["decision"], "MATCHED")
 
+    def test_incomplete_line_or_non_boolean_link_cannot_confirm_totals(self):
+        case = dict(self.source, invoice="I", po="P", item="A")
+        for change in (dict(po=None), dict(item=""), dict(linked="true"), dict(linked=1)):
+            result = match(dict(case, **change))
+            self.assert_unknown(result)
+            self.assertIn("document_link", result["reasons"])
+
     def assert_unknown(self, result):
         self.assertEqual(result["decision"], "NEEDS_DATA")
         self.assertIsNone(result["gap"])

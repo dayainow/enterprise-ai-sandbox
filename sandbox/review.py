@@ -4,18 +4,20 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from .matching import identifier
+from .matching import identifier, valid_line
 
 
 class SnapshotError(ValueError):
     """The source snapshot cannot safely replace the last accepted one."""
 
 
-def _verify_stored_key(source, key):
+def _verify_stored_key(source, case):
     # Older databases may have coerced a numeric identifier to SQL TEXT.
     # The original JSON preserves its type. Never reassign an ambiguous note.
-    if (source.get("case_id"), source.get("invoice")) != key:
+    if any(source.get(k) != case[k] for k in ("case_id", "invoice")):
         raise SnapshotError("저장된 자료의 식별자가 다릅니다. 원본을 확인하세요.")
+    if not valid_line(source) or any(source[k] != case[k] for k in ("po", "item")):
+        raise SnapshotError("기존 청구와 발주번호 또는 품목이 일치하지 않습니다.")
 
 
 def _check_snapshot(db, key, case):
@@ -40,7 +42,7 @@ def _check_snapshot(db, key, case):
     snapshot = json.dumps(source, sort_keys=True, ensure_ascii=False)
     if row:
         previous = json.loads(row[0])
-        _verify_stored_key(previous, key)
+        _verify_stored_key(previous, case)
         latest = previous["snapshot_seq"]
         if seq < latest:
             raise SnapshotError(f"최신 조회보다 오래된 결과입니다(수신 순번 {seq}, 최신 순번 {latest}).")
@@ -60,6 +62,8 @@ def review(path, case, result, note=None):
         raise SnapshotError("사례 ID가 없거나 판정과 일치하지 않습니다.")
     if not identifier(case.get("invoice")):
         raise SnapshotError("청구번호를 확인하세요. 앞뒤 공백이 없는 문자열이 필요합니다.")
+    if not valid_line(case):
+        raise SnapshotError("발주서, 청구서, 입고 자료의 발주번호와 품목을 확인하세요.")
     path = Path(path)
     matched = result["decision"] == "MATCHED"
     if matched and note:
@@ -81,8 +85,8 @@ def review(path, case, result, note=None):
         ).fetchone()
         if row:
             first = json.loads(row[0])
-            _verify_stored_key(first["input"], key)
-            _verify_stored_key(json.loads(row[1])["input"], key)
+            _verify_stored_key(first["input"], case)
+            _verify_stored_key(json.loads(row[1])["input"], case)
             notes = json.loads(row[2])
             db.execute("UPDATE reviews SET latest=? WHERE scenario=? AND invoice=?", (payload, *key))
         elif matched:
