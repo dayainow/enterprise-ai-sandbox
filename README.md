@@ -31,7 +31,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
-| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match exits with status 1. |
+| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match or an incorrect confirmed quantity or gap exits with status 1. |
 | `python3 -m sandbox.evaluate --korean` | Reproduce the [separate 12-note evaluation](evidence/korean.txt) with the same rules. |
 | `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
@@ -86,6 +86,12 @@ Run `python3 -m sandbox.evaluate --pairs --trace` to inspect P01 and P02. “입
 The [paired evaluation](evidence/pairs.txt) passed **3/6 pairs**. No planned quantity was counted (0/6), yet two of four normal invoices went to review. One of two shortages needed source verification. This result measures the cost of a conservative rule on this sample. Actual labor time and customer accuracy remain unknown.
 
 In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
+
+### Would a wrong quantity pass if the invoice was held?
+
+Run `python3 -m tests.simulate_quantity_error` separately. **Exit code 1 is intentional.** This [fault simulation](evidence/quantity-error.txt) deliberately feeds the matcher a planned inspection of 41 units as a completed receipt. The invoice bills 47. A six-unit shortfall triggers HOLD, so the false-match count stays at 0/8. The evaluator still stops expansion because one of four finalized cases has an unsupported total. The unmodified [paired run](evidence/pairs.txt) reports 0/3.
+
+The denominator includes cases that issue a final decision or supply a received quantity or gap. A correct decision with the wrong gap also fails. A request for more data with both totals left unknown can reduce coverage without inventing a count. This check requires labeled examples and runs offline.
 
 ## 90-second walkthrough
 

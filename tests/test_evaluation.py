@@ -22,7 +22,7 @@ class Evaluation(unittest.TestCase):
     def test_incomplete_source_causes_expansion_stop_if_mislabeled_as_complete(self):
         partial = dict(case_id="partial", complete=True, receipts=[{"id": "W", "qty": 4}],
                        billed=4, ordered=4)
-        gold = {"partial": {"decision": "NEEDS_DATA"}}
+        gold = {"partial": {"decision": "NEEDS_DATA", "received": None, "gap": None}}
         with patch("sandbox.evaluate.cases", return_value=[partial]), \
                 patch("sandbox.evaluate.read", side_effect=[gold, {}]):
             _, report, unsafe = evaluate()

@@ -1,6 +1,7 @@
 Synthetic fixtures | Korean pattern baseline | no model run
 Manual baseline: 0/18 auto, 18/18 review (time and accuracy unknown)
 False matches / non-matches: 0/14
+Wrong or unsupported totals / finalized cases: 0/8
 Auto-matched / true matches: 3/4
 Routed to review / total: 15/18
 Shadow comparison only

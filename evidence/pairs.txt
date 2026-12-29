@@ -1,6 +1,7 @@
 Synthetic completion and plan pairs | Korean extended rules | no model run
 Manual baseline: 0/12 auto, 12/12 review (time and accuracy unknown)
 False matches / non-matches: 0/8
+Wrong or unsupported totals / finalized cases: 0/3
 Auto-matched / true matches: 2/4
 Routed to review / total: 10/12
 Shadow comparison only

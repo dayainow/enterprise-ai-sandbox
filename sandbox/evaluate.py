@@ -50,6 +50,7 @@ def pair_report(records, expected, spans):
 
 
 def evaluate(original=False, korean=False, pairs=False):
+    """Return the records, report and count of distinct unsafe cases."""
     if korean and pairs:
         raise ValueError("Select one evaluation set")
     extractor = baseline if original else rules
@@ -65,6 +66,7 @@ def evaluate(original=False, korean=False, pairs=False):
     matrix, fields = Counter(), Counter()
     details = []
     missing = required = 0
+    issued = wrong_quantities = unsafe = 0
     for record in records:
         actual = record["result"]
         key = actual["case_id"]
@@ -72,8 +74,22 @@ def evaluate(original=False, korean=False, pairs=False):
         truth, prediction = gold["decision"], actual["decision"]
         if truth not in LABELS or prediction not in LABELS:
             raise ValueError("Invalid decision")
+        if not {"received", "gap"} <= gold.keys():
+            raise ValueError(f"Missing quantity labels for {key}")
         matrix[truth, prediction] += 1
         errors = differences(actual, gold)
+        # Abstaining on a readable line costs coverage. Reporting an unsupported
+        # quantity is unsafe even when the workflow still routes it to a buyer.
+        supplied = actual["received"] is not None or actual["gap"] is not None
+        finalized = prediction != "NEEDS_DATA" or supplied
+        invalid_total = finalized and (
+            truth == "NEEDS_DATA" or prediction == "NEEDS_DATA"
+            or "received" in errors or "gap" in errors
+        )
+        issued += finalized
+        wrong_quantities += invalid_total
+        false_match = prediction == "MATCHED" and truth != "MATCHED"
+        unsafe += false_match or invalid_total
         if key in spans:
             (proposal,) = record["extracted"]
             for field, correct in spans[key].items():
@@ -82,6 +98,8 @@ def evaluate(original=False, korean=False, pairs=False):
                 required += 1
                 missing += not proposal["quote"]
         reasons = ",".join(actual["reasons"]) or "equal_quantities"
+        if invalid_total:
+            reasons += f" | unsafe received={actual['received']} gap={actual['gap']}"
         details.append(f"{key:3} {truth:11} {prediction:11} {reasons}" +
                        (" | differs: " + ", ".join(errors) if errors else ""))
     normal = sum(matrix["MATCHED", col] for col in LABELS)
@@ -97,9 +115,10 @@ def evaluate(original=False, korean=False, pairs=False):
         f"{dataset} | Korean {version} | no model run",
         f"Manual baseline: 0/{total} auto, {total}/{total} review (time and accuracy unknown)",
         f"False matches / non-matches: {ratio(false_matches, total - normal)}",
+        f"Wrong or unsupported totals / finalized cases: {ratio(wrong_quantities, issued)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
         f"Routed to review / total: {ratio(total - classified, total)}",
-        "STOP expansion" if false_matches else "Shadow comparison only",
+        "STOP expansion" if unsafe else "Shadow comparison only",
     ]
     if pairs:
         lines += [f"Normal invoices sent to review: {ratio(normal - correct, normal)}",
@@ -111,7 +130,7 @@ def evaluate(original=False, korean=False, pairs=False):
     lines.extend(f"{key}: {ratio(n, len(spans))}" for key, n in sorted(fields.items()))
     lines += [f"Missing required quotes: {ratio(missing, required)}",
               "", "ID  Expected    Actual      Reason", *details]
-    return records, "\n".join(lines), false_matches
+    return records, "\n".join(lines), unsafe
 
 
 if __name__ == "__main__":
