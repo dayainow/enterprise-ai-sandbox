@@ -39,7 +39,8 @@ def replay():
             (dict(full, snapshot_seq=4), unidentified, ["--note", "저장 금지"], "청구번호"),
             (dict(full, snapshot_seq=4, item="B"), dict(document, item="B"), [], "기존 청구"),
             (conflicting, document, [], "JSON 필드 중복"),
-            (dict(full, snapshot_seq=4), document, [], None),
+            (dict(full, snapshot_seq=4, invoice="INV-18"), document, [], "청구서와 다릅니다"),
+            (dict(full, snapshot_seq=4, invoice=document["invoice"]), document, [], None),
         ]
         for snapshot, bill, options, rejection in attempts:
             payload = json.dumps(snapshot)
@@ -52,6 +53,9 @@ def replay():
             order.write_text(json.dumps(dict(purchase, item=snapshot["item"])), encoding="utf8")
             seq = snapshot["snapshot_seq"]
             print(f"조회 순번 {seq} · 청구번호", bill.get("invoice", "누락"), "· 품목", snapshot["item"])
+            if "invoice" in snapshot:
+                print("입고 페이지 청구번호", snapshot["invoice"], "· 전표 합계",
+                      sum(row["qty"] for row in snapshot["receipts"]))
             proc = subprocess.run([sys.executable, "-m", "sandbox", "RETRY", *options],
                                   cwd=work, capture_output=True, encoding="utf8")
             if rejection:

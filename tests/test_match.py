@@ -99,7 +99,41 @@ class Matching(unittest.TestCase):
         for i, key in itertools.product(range(3), ("po", "item")):
             changed = list(docs)
             changed[i] = dict(docs[i], **{key: "other"})
-            self.assert_unknown(match(connect(*changed)))
+            result = match(connect(*changed))
+            self.assert_unknown(result)
+            self.assertIsNone(result["observed"])
+
+    def test_optional_invoice_references_must_agree_even_at_exact_total(self):
+        order = dict(po="P", item="X", ordered=13)
+        bill = dict(po="P", item="X", invoice="7", billed=13)
+        page = dict(self.source, po="P", item="X")
+        for index, field in ((0, "order_invoice"), (2, "page_invoice")):
+            for value in ("8", None, 7, "", " 7", [], {}):
+                with self.subTest(field=field, value=value):
+                    docs = [order, bill, page]
+                    docs[index] = dict(docs[index], invoice=value)
+                    record = run(connect(*docs))
+                    self.assertEqual(record["source"][field], value)
+                    self.assertEqual(record["source"]["invoice"], "7")
+                    self.assertFalse(record["source"]["linked"])
+                    result = record["result"]
+                    self.assert_unknown(result)
+                    self.assertIsNone(result["observed"])
+                    self.assertEqual(result["evidence_ids"], ["A9"])
+                    self.assertIn("invoice_reference", result["reasons"])
+                    self.assertEqual(result["action"], "청구번호 확인")
+        for ref in ({}, {"invoice": "7"}):
+            case = connect(dict(order, **ref), bill, dict(page, **ref))
+            self.assertEqual(run(case)["result"]["decision"], "MATCHED")
+
+    def test_foreign_page_cannot_supply_a_subtotal_during_a_timeout(self):
+        case = dict(self.source, po="P", item="A", invoice="7", page_invoice="8",
+                    linked=True, complete=False)
+        result = match(case)
+        self.assert_unknown(result)
+        self.assertIsNone(result["observed"])
+        self.assertIn("invoice_reference", result["reasons"])
+        self.assertEqual(result["action"], "입고 내역 재조회")
 
     def test_receipt_must_belong_to_the_invoice_line_even_after_text_extraction(self):
         line = dict(po="PX", item="Z", invoice="IX")

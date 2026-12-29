@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from .matching import identifier, valid_line
+from .matching import identifier, invoice_references_match, valid_line
 
 
 class SnapshotError(ValueError):
@@ -63,6 +63,8 @@ def review(path, case, result, note=None):
     if not identifier(case.get("invoice")):
         raise SnapshotError("청구번호를 확인하세요. 앞뒤 공백이 없는 문자열이 필요합니다.")
     if not valid_line(case):
+        if not invoice_references_match(case):
+            raise SnapshotError("발주서 또는 입고 자료에 표시된 청구번호가 청구서와 다릅니다.")
         raise SnapshotError("발주서, 청구서, 입고 자료의 발주번호와 품목을 확인하세요.")
     path = Path(path)
     matched = result["decision"] == "MATCHED"

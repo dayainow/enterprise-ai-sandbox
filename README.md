@@ -41,7 +41,9 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 
 The demo, JSON output and evaluation are read-only. Individual exceptions persist in `.sandbox/review.db` under the current directory. Use `--db PATH` to keep drills separate. Each scenario and invoice pair has at most one review record. A successful retry refreshes its latest evidence and preserves the original timeout and buyer notes. A first-time match creates no review. A match does not sign off the buyer’s review. The review retains its first and latest accepted snapshots.
 
-**Out-of-order retries.** In `python3 examples/retry.py`, snapshot 3 confirms an 80-unit receipt. Snapshot 2 arrives late with 100 units. The CLI rejects it before displaying a decision or saving notes. Snapshot 4 fails three times with a missing invoice ID, the wrong item and contradictory completion flags. Each attempt leaves the 20-unit shortfall and the buyer’s note intact. A corrected snapshot 4 confirms the full 100 units.
+**Out-of-order retries.** In `python3 examples/retry.py`, snapshot 3 confirms an 80-unit receipt. Snapshot 2 arrives late with 100 units. The CLI rejects it before displaying a decision or saving notes. Snapshot 4 fails four times due to a missing invoice ID, the wrong item, contradictory completion flags and a receipt page for INV-18. Each attempt leaves the 20-unit shortfall and the buyer’s note intact. Correcting the page to INV-17 confirms the full 100 units.
+
+The order and receipt page may omit the `invoice` field. If present, it must match the invoice document exactly. A conflict leaves the observed quantity, confirmed quantity and gap unknown in `--json`. The source retains the supplied references as `order_invoice` or `page_invoice`. The review command exits with status 2 before reading notes or advancing the sequence. Without these references, the join relies on the purchase order and item.
 
 **Conflicting JSON fields.** A receipt containing `"qty":80,"qty":100` used to count as 100. The reader now rejects any repeated field within one object, even if both values agree. The command exits with status 2 and identifies the file and field. This blocks the entire file before a decision, a review update or an evaluation score can be issued. Separate rows with the same receipt ID still follow the matching rules. S3 counts G1 once.
 
@@ -135,4 +137,8 @@ Before extraction, the evaluator now checks decision labels, signed gaps, receip
 
 `python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다. `python3 -m sandbox S7 --json`에서는 품목 B의 전표 G2를 따로 표시합니다. 품목 A는 80개만 관측됐고 부족 여부는 미정입니다.
 
-`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다. `python3 examples/retry.py`는 같은 청구를 임시 복사본에서 일곱 번 처리합니다. 3번의 보류 판정은 뒤늦은 2번 응답, 청구번호 누락, 품목 B의 응답, 조회 완료 표시가 중복된 자료를 받아도 유지됩니다. 4번의 자료를 바로잡으면 일치로 갱신합니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다. `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
+`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다.
+
+`python3 examples/retry.py`에서 조회 순번 4의 마지막 두 응답을 비교합니다. 전표 합계는 둘 다 100개입니다. 입고 페이지에 INV-18이 적혀 있으면 기존 보류와 메모를 유지합니다. INV-17로 바로잡으면 일치로 갱신합니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다.
+
+`python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.

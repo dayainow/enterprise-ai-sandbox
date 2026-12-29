@@ -1,6 +1,7 @@
 """Single-line three-way match. Never turn a partial observation into a total."""
 
 RECEIPT_LINK_FIELDS = ("po", "item", "invoice")
+INVOICE_REFERENCES = ("order_invoice", "page_invoice")
 
 
 def identifier(value):
@@ -11,9 +12,15 @@ def quantity(value):
     return type(value) is int and value >= 0
 
 
+def invoice_references_match(case):
+    """Check each explicit invoice reference against the bill being reviewed."""
+    return all(identifier(case[key]) and case[key] == case.get("invoice")
+               for key in INVOICE_REFERENCES if key in case)
+
+
 def valid_line(case):
     return (case.get("linked", True) is True and identifier(case.get("po"))
-            and identifier(case.get("item")))
+            and identifier(case.get("item")) and invoice_references_match(case))
 
 
 def connect(order, invoice, page):
@@ -23,8 +30,11 @@ def connect(order, invoice, page):
     case = dict(case_id=page.get("case_id"), po=order.get("po"),
                 invoice=invoice.get("invoice"), item=order.get("item"),
                 ordered=order.get("ordered"), billed=invoice.get("billed"),
-                complete=page.get("complete"), receipts=page.get("receipts"),
-                linked=linked and identifier(invoice.get("invoice")))
+                complete=page.get("complete"), receipts=page.get("receipts"))
+    for document, key in ((order, "order_invoice"), (page, "page_invoice")):
+        if "invoice" in document:
+            case[key] = document["invoice"]
+    case["linked"] = linked and identifier(case["invoice"]) and invoice_references_match(case)
     for field in ("source_error", "snapshot_seq"):
         if field in page:
             case[field] = page[field]
@@ -34,8 +44,10 @@ def connect(order, invoice, page):
 def match(case):
     ordered, billed = case.get("ordered"), case.get("billed")
     errors = []
-    if any(k in case for k in ("po", "item", "linked")) and not valid_line(case):
+    if any(k in case for k in ("po", "item", "linked", *INVOICE_REFERENCES)) and not valid_line(case):
         errors.append("document_link")
+        if not invoice_references_match(case):
+            errors.append("invoice_reference")
     # Minimal quantity-only examples omit document metadata. A document
     # submission must identify its invoice before it can confirm a match.
     if any(k in case for k in ("invoice", "po", "item")) and not identifier(case.get("invoice")):
@@ -80,11 +92,16 @@ def match(case):
     # A conflicting copy disqualifies the entire receipt ID, in either order.
     known = [next(iter(v)) for key, v in by_id.items() if len(v) == 1 and key not in unlinked]
     observed = sum(known) if known or not errors else None
+    if "document_link" in errors:
+        # An unlinked page supplies evidence IDs but no subtotal for this invoice.
+        observed = None
     received = None if errors else observed
     gap = None if errors else billed - received
     if errors:
         decision = "NEEDS_DATA"
         action = "전표 연결 확인" if unlinked else "원자료 확인"
+        if "invoice_reference" in errors:
+            action = "청구번호 확인"
         if "incomplete_query" in errors:
             action = "입고 내역 재조회"
     elif received == ordered == billed:

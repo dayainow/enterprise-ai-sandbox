@@ -74,6 +74,16 @@ class Review(unittest.TestCase):
             with self.assertRaises(SnapshotError):
                 self.save({k: v for k, v in self.first.items() if k != field})
 
+    def test_foreign_invoice_reference_cannot_read_or_append_notes_or_advance_sequence(self):
+        initial = self.save(dict(self.first, snapshot_seq=3), "원래 메모")
+        retry = dict(self.first, snapshot_seq=4, receipts=[dict(id="new", qty=100)])
+        for field in ("order_invoice", "page_invoice"):
+            for note in (None, "엉뚱한 메모"):
+                with self.subTest(field=field, note=note), self.assertRaisesRegex(SnapshotError, "청구번호"):
+                    self.save(dict(retry, **{field: "INV-18"}), note)
+        accepted = self.save(dict(retry, page_invoice=retry["invoice"]))
+        self.assertEqual(accepted, initial)
+
     def test_unusable_keys_fail_before_creating_a_database(self):
         for key in ("case_id", "invoice"):
             missing = dict(self.first)
@@ -174,7 +184,9 @@ class Review(unittest.TestCase):
         self.assertNotIn("저장 금지", output)
         self.assertIn("기존 청구와 발주번호 또는 품목이 일치하지 않습니다.", output)
         self.assertIn('JSON 필드 중복 "complete"', output)
-        self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 4)
+        self.assertIn("입고 페이지 청구번호 INV-18 · 전표 합계 100", output)
+        self.assertIn("입고 페이지 청구번호 INV-17 · 전표 합계 100", output)
+        self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 5)
         self.assertEqual(output.count("MATCHED → 대조 완료"), 1)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))
 
