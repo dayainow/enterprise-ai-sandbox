@@ -4,11 +4,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
 from sandbox.examples import cases, run
-from sandbox.review import review
+from sandbox.review import SnapshotError, review
 
 
 class Review(unittest.TestCase):
@@ -78,6 +79,84 @@ class Review(unittest.TestCase):
         output = subprocess.check_output([sys.executable, "examples/retry.py"], cwd=root,
                                          encoding="utf8")
         self.assertIn("최초 NEEDS_DATA · 최신 MATCHED · 메모 1 건", output)
-        self.assertEqual(output.count("누락 페이지 재조회 요청"), 2)
-        self.assertEqual(output.count("page 2 timeout"), 2)
+        self.assertEqual(output.count("누락 페이지 재조회 요청"), 3)
+        self.assertEqual(output.count("page 2 timeout"), 3)
+        self.assertIn("저장 유지 | 순번 3 · HOLD · 부족 20", output)
+        self.assertEqual(output.count("MATCHED → 대조 완료"), 1)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))
+
+    def test_stale_success_cannot_replace_a_newer_shortfall(self):
+        first = self.save(dict(self.first, snapshot_seq=1, complete=False), "재조회")
+        self.save(dict(self.first, snapshot_seq=3), "전표 확인")
+        with self.assertRaises(SnapshotError):
+            self.save(dict(self.first, snapshot_seq=2, receipts=[dict(id="F", qty=100)]))
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
+        original, latest, notes = map(json.loads, row)
+        self.assertEqual(original, first["first"])
+        self.assertEqual(latest["result"]["gap"], 20)
+        self.assertEqual(latest["input"]["snapshot_seq"], 3)
+        self.assertEqual([n["memo"] for n in notes], ["재조회", "전표 확인"])
+
+    def test_late_timeout_cannot_reopen_a_versioned_first_match(self):
+        full = dict(self.first, snapshot_seq=8, receipts=[dict(id="F", qty=100)])
+        self.assertIsNone(self.save(full))
+        with self.assertRaises(SnapshotError):
+            self.save(dict(self.first, snapshot_seq=7, complete=False), "과거 메모")
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM reviews").fetchone()[0], 0)
+        state = self.save(dict(self.first, snapshot_seq=9))
+        self.assertFalse(state["notes"])
+        self.assertEqual(state["first"]["result"]["decision"], "HOLD")
+
+    def test_same_sequence_can_reorder_receipts_but_cannot_change_them(self):
+        rows = [dict(id="X", qty=34), dict(id="Y", qty=46)]
+        case = dict(self.first, snapshot_seq=0, receipts=rows)
+        first = self.save(case, "문의")
+        self.assertEqual(self.save(dict(case, receipts=rows[::-1]), "문의"), first)
+        with self.assertRaises(SnapshotError):
+            self.save(dict(case, complete=False), "잘못된 메모")
+        self.assertEqual(self.save(case), first)
+
+    def test_numbering_is_scoped_to_scenario_and_invoice(self):
+        self.save(self.first)
+        self.save(dict(self.first, snapshot_seq=4))
+        with self.assertRaises(SnapshotError):
+            self.save(self.first, "순번 없음")
+        for key in ("invoice", "case_id"):
+            self.assertIsNotNone(self.save(dict(self.first, snapshot_seq=1, **{key: "other"})))
+
+    def test_invalid_sequence_never_enters_the_queue(self):
+        for value in (True, False, -1, "1", None, 1.0):
+            with self.subTest(seq=value), self.assertRaises(SnapshotError):
+                self.save(dict(self.first, snapshot_seq=value))
+
+    def test_snapshot_and_review_rollback_together(self):
+        self.save(dict(self.first, snapshot_seq=1))
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("""CREATE TRIGGER reject_write BEFORE UPDATE ON reviews
+                          BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END""")
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.save(dict(self.first, snapshot_seq=3))
+            db.execute("DROP TRIGGER reject_write")
+        self.assertIsNotNone(self.save(dict(self.first, snapshot_seq=2)))
+
+    def test_concurrent_writers_keep_the_highest_source_sequence(self):
+        self.save(dict(self.first, snapshot_seq=0), "최초 확인")
+
+        def write(seq):
+            try:
+                self.save(dict(self.first, snapshot_seq=seq, complete=bool(seq % 2)))
+            except SnapshotError:
+                return False
+            return True
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            accepted = list(pool.map(write, range(1, 51)))
+        self.assertTrue(accepted[-1])
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT latest, notes FROM reviews").fetchall()
+            (head,) = db.execute("SELECT snapshot FROM snapshot_heads").fetchall()
+        self.assertEqual(json.loads(head[0])["snapshot_seq"], 50)
+        self.assertEqual(json.loads(row[0])["input"]["snapshot_seq"], 50)
+        self.assertEqual(json.loads(row[1])[0]["memo"], "최초 확인")

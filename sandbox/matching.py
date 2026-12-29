@@ -17,8 +17,9 @@ def connect(order, invoice, page):
                 ordered=order.get("ordered"), billed=invoice.get("billed"),
                 complete=page.get("complete"), receipts=page.get("receipts"),
                 linked=linked and identifier(invoice.get("invoice")))
-    if "source_error" in page:
-        case["source_error"] = page["source_error"]
+    for field in ("source_error", "snapshot_seq"):
+        if field in page:
+            case[field] = page[field]
     return case
 
 

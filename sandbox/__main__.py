@@ -2,7 +2,7 @@ import argparse
 import json
 
 from .examples import cases, run
-from .review import review
+from .review import SnapshotError, review
 
 
 def describe(case, result):
@@ -63,12 +63,16 @@ def main():
             continue
         if index:
             print()
-        show(record)
         if demo:
+            show(record)
             continue
         if args.note and record["result"]["decision"] == "MATCHED":
             parser.error("검토 대상이 아닙니다.")
-        state = review(args.db, catalog[key], record["result"], args.note)
+        try:
+            state = review(args.db, catalog[key], record["result"], args.note)
+        except SnapshotError as error:
+            parser.exit(2, f"{error} 판정과 메모를 저장하지 않았습니다.\n")
+        show(record)
         if state is None:
             continue
         print("검토함 | 담당자", state["status"], "· 메모", len(state["notes"]), "건")
