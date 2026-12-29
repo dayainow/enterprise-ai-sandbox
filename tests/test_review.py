@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
+from sandbox.__main__ import catalog_for
 from sandbox.examples import cases, run
 from sandbox.review import SnapshotError, review
 
@@ -42,6 +43,59 @@ class Review(unittest.TestCase):
         self.save(self.first, "문의")
         for key in ("invoice", "case_id"):
             self.assertEqual(self.save(dict(self.first, **{key: "other"}))["notes"], [])
+
+    def test_unusable_keys_fail_before_creating_a_database(self):
+        for key in ("case_id", "invoice"):
+            missing = dict(self.first)
+            del missing[key]
+            with self.assertRaises(SnapshotError):
+                self.save(missing)
+            for value in (None, "", " ", " 7", "7 ", "A\nB", "\u200b", 7, True, [], {}):
+                with self.subTest(key=key, value=value), self.assertRaises(SnapshotError):
+                    self.save(dict(self.first, **{key: value}), "저장 금지")
+        self.assertFalse(self.db.exists())
+
+    def test_numeric_key_cannot_read_or_change_an_existing_text_key(self):
+        for key in ("case_id", "invoice"):
+            original = dict(self.first, **{key: "7"}, snapshot_seq=1)
+            first = self.save(original, "원본 메모")
+            for note in (None, "다른 메모"):
+                with self.assertRaises(SnapshotError):
+                    self.save(dict(original, **{key: 7}, snapshot_seq=2), note)
+            self.assertEqual(self.save(original), first)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM reviews").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT count(*) FROM snapshot_heads").fetchone()[0], 2)
+
+    def test_mismatched_result_cannot_change_review(self):
+        result = run(dict(self.first, case_id="other"))["result"]
+        with self.assertRaises(SnapshotError):
+            review(self.db, self.first, result)
+        self.assertFalse(self.db.exists())
+
+    def test_legacy_numeric_invoice_is_not_reassigned_to_text_invoice(self):
+        case = dict(self.first, invoice="7", snapshot_seq=1)
+        self.save(case, "기존 메모")
+        for table, field in (("reviews", "original"), ("reviews", "latest"),
+                             ("snapshot_heads", "snapshot")):
+            with self.subTest(field=field), closing(sqlite3.connect(self.db)) as db:
+                raw, = db.execute(f"SELECT {field} FROM {table}").fetchone()
+                stored = json.loads(raw)
+                source = stored if field == "snapshot" else stored["input"]
+                source["invoice"] = 7
+                db.execute(f"UPDATE {table} SET {field}=?", (json.dumps(stored),))
+                db.commit()
+                before = list(db.iterdump())
+                with self.assertRaises(SnapshotError):
+                    self.save(dict(case, snapshot_seq=2), "다른 메모")
+                self.assertEqual(before, list(db.iterdump()))
+                db.execute(f"UPDATE {table} SET {field}=?", (raw,))
+                db.commit()
+
+    def test_catalog_does_not_silently_overwrite_duplicate_or_malformed_ids(self):
+        for other in (dict(self.first, invoice="INV-18"), {"case_id": []}, {}):
+            with self.assertRaises(SnapshotError):
+                catalog_for([self.first, other])
 
     def test_match_never_opens_a_review(self):
         full = dict(self.first, receipts=[dict(id="F", qty=100)])
@@ -81,7 +135,9 @@ class Review(unittest.TestCase):
         self.assertIn("최초 NEEDS_DATA · 최신 MATCHED · 메모 1 건", output)
         self.assertEqual(output.count("누락 페이지 재조회 요청"), 3)
         self.assertEqual(output.count("page 2 timeout"), 3)
-        self.assertIn("저장 유지 | 순번 3 · HOLD · 부족 20", output)
+        self.assertIn("조회 순번 4 · 청구번호 누락", output)
+        self.assertNotIn("저장 금지", output)
+        self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 2)
         self.assertEqual(output.count("MATCHED → 대조 완료"), 1)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))
 

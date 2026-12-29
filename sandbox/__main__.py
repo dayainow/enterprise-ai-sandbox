@@ -2,6 +2,7 @@ import argparse
 import json
 
 from .examples import cases, run
+from .matching import identifier
 from .review import SnapshotError, review
 
 
@@ -40,6 +41,18 @@ def show(record):
                 print("원문 |", fields["quote"])
 
 
+def catalog_for(inputs):
+    catalog = {}
+    for case in inputs:
+        key = case.get("case_id")
+        if not identifier(key):
+            raise SnapshotError("사례 ID가 없거나 형식이 올바르지 않습니다.")
+        if key in catalog:
+            raise SnapshotError("사례 ID가 중복되어 대상을 선택할 수 없습니다.")
+        catalog[key] = case
+    return catalog
+
+
 def main():
     parser = argparse.ArgumentParser(description="합성 발주·입고·청구 대조")
     parser.add_argument("scenario", nargs="?", default="S1", help="사례 ID 또는 demo")
@@ -49,10 +62,13 @@ def main():
     args = parser.parse_args()
     if args.note is not None and (args.json or args.scenario == "demo" or not args.note.strip()):
         parser.error("개별 검토 건에만 빈칸이 아닌 메모를 남길 수 있습니다.")
-    catalog = {case["case_id"]: case for case in cases()}
     demo = args.scenario == "demo"
-    if not demo and args.scenario not in catalog:
-        catalog = {case["case_id"]: case for case in cases(korean=True)}
+    try:
+        catalog = catalog_for(cases())
+        if not demo and args.scenario not in catalog:
+            catalog = catalog_for(cases(korean=True))
+    except SnapshotError as error:
+        parser.exit(2, f"{error}\n")
     sequence = ["S1", "S4", "S2", "T1"] if demo else [args.scenario]
     for index, key in enumerate(sequence):
         if key not in catalog:

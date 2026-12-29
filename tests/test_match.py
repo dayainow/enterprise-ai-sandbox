@@ -29,6 +29,14 @@ class Matching(unittest.TestCase):
         for key in self.source:
             self.assert_unknown(match({k: v for k, v in self.source.items() if k != key}))
 
+    def test_document_needs_usable_invoice_even_at_exact_total(self):
+        for fields in ({"po": "P"}, {"invoice": None}, {"invoice": " "}, {"invoice": 7}):
+            result = match(dict(self.source, **fields))
+            self.assert_unknown(result)
+            self.assertIn("invalid_invoice", result["reasons"])
+        self.assertEqual(match(dict(self.source, invoice="7"))["decision"], "MATCHED")
+        self.assertEqual(match(self.source)["decision"], "MATCHED")
+
     def assert_unknown(self, result):
         self.assertEqual(result["decision"], "NEEDS_DATA")
         self.assertIsNone(result["gap"])

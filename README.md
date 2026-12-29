@@ -25,7 +25,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | --- | --- |
 | `python3 -m sandbox S1` | Read three documents and open one local review. |
 | `python3 -m sandbox S1 --note "창고에 전표 요청"` | Accept the suggested follow-up and record a note. Re-run S1 to check persistence. |
-| `python3 examples/retry.py` | Replay a timeout, a shortage, a late match and a successful retry in a temporary copy. [Recorded CLI and database results](evidence/retry.txt) |
+| `python3 examples/retry.py` | Replay a timeout, a shortage, a late match and a missing invoice ID before a successful retry. [Recorded CLI and database results](evidence/retry.txt) |
 | `python3 -m sandbox S4 --json` | Compare observed 80 with null received and gap after a timeout. |
 | `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
@@ -40,7 +40,9 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 
 The demo, JSON output and evaluation are read-only. Individual exceptions persist in `.sandbox/review.db` under the current directory. Use `--db PATH` to keep drills separate. Each scenario and invoice pair has at most one review record. A successful retry refreshes its latest evidence and preserves the original timeout and buyer notes. A first-time match creates no review. A match does not sign off the buyer’s review. The review retains its first and latest accepted snapshots.
 
-**Out-of-order retries.** In `python3 examples/retry.py`, snapshot 3 confirms an 80-unit receipt. Snapshot 2 arrives late with 100 units. The CLI rejects it before displaying a decision or saving notes. Snapshot 4 subsequently confirms 100 units and updates the existing record.
+**Out-of-order retries.** In `python3 examples/retry.py`, snapshot 3 confirms an 80-unit receipt. Snapshot 2 arrives late with 100 units. The CLI rejects it before displaying a decision or saving notes. The first submission of snapshot 4 lacks an invoice ID and leaves the review unchanged. Retrying snapshot 4 with the invoice ID confirms 100 units and updates the existing record.
+
+**Review identity.** A saved review needs a case ID and an invoice ID. Both must be nonempty printable strings without surrounding whitespace. Numeric `7` cannot access notes for string `"7"`. If a legacy record's original or latest input disagrees with the storage key, the write is rejected without exposing its notes. No historical data is rewritten to guess which invoice owns it. Quantity-only tests that omit all document metadata still run without opening a review.
 
 The optional `snapshot_seq` is a nonnegative integer assigned by the source in snapshot order for each scenario and invoice. Once numbering starts, older, unnumbered and conflicting same-number submissions exit with status 2. Replaying identical inputs, including reordered rows, is allowed. SQLite stores the latest numbered input even for a first-time match so that a late exception cannot open a review. With no numbering, arrival order still applies. Read-only commands such as `--json` inspect the supplied data without consulting stored history.
 
@@ -116,4 +118,4 @@ A case can fail both the quantity and evidence checks. The stop decision counts 
 
 `python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다.
 
-`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다. `python3 examples/retry.py`는 같은 청구를 임시 복사본에서 1→3→2→4 순으로 처리합니다. 2번이 늦게 도착해도 3번의 보류 판정이 유지됩니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다. `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
+`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다. `python3 examples/retry.py`는 같은 청구를 임시 복사본에서 1→3→2→4→4 순으로 처리합니다. 늦게 도착한 2번과 청구번호가 없는 4번을 거부하고, 청구번호를 보완한 4번에서만 일치로 갱신합니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다. `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.

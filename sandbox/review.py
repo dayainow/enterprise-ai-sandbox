@@ -4,15 +4,24 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from .matching import identifier
+
 
 class SnapshotError(ValueError):
     """The source snapshot cannot safely replace the last accepted one."""
 
 
+def _verify_stored_key(source, key):
+    # Older databases may have coerced a numeric identifier to SQL TEXT.
+    # The original JSON preserves its type. Never reassign an ambiguous note.
+    if (source.get("case_id"), source.get("invoice")) != key:
+        raise SnapshotError("저장된 자료의 식별자가 다릅니다. 원본을 확인하세요.")
+
+
 def _check_snapshot(db, key, case):
     # Keep a head even for first-time matches, which have no review row.
     db.execute("""CREATE TABLE IF NOT EXISTS snapshot_heads (
-        scenario TEXT, invoice TEXT, snapshot TEXT NOT NULL,
+        scenario TEXT NOT NULL, invoice TEXT NOT NULL, snapshot TEXT NOT NULL,
         PRIMARY KEY (scenario, invoice))""")
     row = db.execute("SELECT snapshot FROM snapshot_heads WHERE scenario=? AND invoice=?",
                      key).fetchone()
@@ -30,7 +39,9 @@ def _check_snapshot(db, key, case):
         source["receipts"] = sorted(source["receipts"], key=lambda r: json.dumps(r, sort_keys=True))
     snapshot = json.dumps(source, sort_keys=True, ensure_ascii=False)
     if row:
-        latest = json.loads(row[0])["snapshot_seq"]
+        previous = json.loads(row[0])
+        _verify_stored_key(previous, key)
+        latest = previous["snapshot_seq"]
         if seq < latest:
             raise SnapshotError(f"최신 조회보다 오래된 결과입니다(수신 순번 {seq}, 최신 순번 {latest}).")
         if seq == latest:
@@ -43,6 +54,12 @@ def _check_snapshot(db, key, case):
 
 
 def review(path, case, result, note=None):
+    # SQLite TEXT affinity can silently merge an integer key with a string.
+    # Check before both read and write paths, including legacy databases.
+    if not identifier(case.get("case_id")) or case["case_id"] != result.get("case_id"):
+        raise SnapshotError("사례 ID가 없거나 판정과 일치하지 않습니다.")
+    if not identifier(case.get("invoice")):
+        raise SnapshotError("청구번호를 확인하세요. 앞뒤 공백이 없는 문자열이 필요합니다.")
     path = Path(path)
     matched = result["decision"] == "MATCHED"
     if matched and note:
@@ -57,27 +74,28 @@ def review(path, case, result, note=None):
         db.execute("BEGIN IMMEDIATE")
         _check_snapshot(db, key, case)
         db.execute("""CREATE TABLE IF NOT EXISTS reviews (
-            scenario TEXT, invoice TEXT, original TEXT, latest TEXT, notes TEXT,
+            scenario TEXT NOT NULL, invoice TEXT NOT NULL, original TEXT, latest TEXT, notes TEXT,
             PRIMARY KEY (scenario, invoice))""")
-        if matched:
-            # A successful retry refreshes an existing review, never opens one.
-            updated = db.execute("UPDATE reviews SET latest=? WHERE scenario=? AND invoice=?",
-                                 (payload, *key))
-            if not updated.rowcount:
-                return None
-        else:
-            db.execute("""INSERT INTO reviews VALUES (?, ?, ?, ?, '[]')
-                ON CONFLICT(scenario, invoice) DO UPDATE SET latest=excluded.latest""",
-                       (*key, payload, payload))
-        original, notes = db.execute(
-            "SELECT original, notes FROM reviews WHERE scenario=? AND invoice=?", key
+        row = db.execute(
+            "SELECT original, latest, notes FROM reviews WHERE scenario=? AND invoice=?", key
         ).fetchone()
-        notes = json.loads(notes)
+        if row:
+            first = json.loads(row[0])
+            _verify_stored_key(first["input"], key)
+            _verify_stored_key(json.loads(row[1])["input"], key)
+            notes = json.loads(row[2])
+            db.execute("UPDATE reviews SET latest=? WHERE scenario=? AND invoice=?", (payload, *key))
+        elif matched:
+            # A successful retry refreshes an existing review, never opens one.
+            return None
+        else:
+            first, notes = json.loads(payload), []
+            db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, '[]')", (*key, payload, payload))
         if note:
             entry = dict(action=result["action"], memo=note)
             if not notes or notes[-1] != entry:
                 notes.append(entry)
                 db.execute("UPDATE reviews SET notes=? WHERE scenario=? AND invoice=?",
                            (json.dumps(notes, ensure_ascii=False), *key))
-        return dict(first=json.loads(original), notes=notes,
+        return dict(first=first, notes=notes,
                     status="확인 중" if notes else "미처리")

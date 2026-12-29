@@ -1,7 +1,7 @@
 """Single-line three-way match. Never turn a partial observation into a total."""
 
 def identifier(value):
-    return isinstance(value, str) and bool(value) and value == value.strip()
+    return isinstance(value, str) and bool(value) and value.isprintable() and value == value.strip()
 
 
 def quantity(value):
@@ -28,6 +28,10 @@ def match(case):
     errors = []
     if not case.get("linked", True):
         errors.append("document_link")
+    # Minimal quantity-only examples omit document metadata. A document
+    # submission must identify its invoice before it can confirm a match.
+    if any(k in case for k in ("invoice", "po", "item")) and not identifier(case.get("invoice")):
+        errors.append("invalid_invoice")
     if not identifier(case.get("case_id")) or not all(map(quantity, (ordered, billed))):
         errors.append("invalid_header")
     # A reported query failure takes precedence over an optimistic completion flag.
