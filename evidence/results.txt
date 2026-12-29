@@ -2,6 +2,7 @@ Synthetic fixtures | Korean extended rules | no model run
 Manual baseline: 0/18 auto, 18/18 review (time and accuracy unknown)
 False matches / non-matches: 0/14
 Wrong or unsupported totals / finalized cases: 0/9
+Missing or incorrect evidence / finalized cases: 0/9
 Auto-matched / true matches: 4/4
 Routed to review / total: 14/18
 Shadow comparison only

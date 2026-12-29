@@ -1,0 +1,41 @@
+SIMULATION ONLY | remove quotes after extraction, keep amounts unchanged
+Synthetic fixtures | Korean extended rules | no model run
+Manual baseline: 0/18 auto, 18/18 review (time and accuracy unknown)
+False matches / non-matches: 0/14
+Wrong or unsupported totals / finalized cases: 0/9
+Missing or incorrect evidence / finalized cases: 3/9
+Auto-matched / true matches: 4/4
+Routed to review / total: 14/18
+STOP expansion
+
+Expected \ actual      MATCHED        HOLD  NEEDS_DATA
+MATCHED                      4           0           0
+HOLD                         0           5           0
+NEEDS_DATA                   0           0           9
+
+Text field accuracy (includes correct abstentions)
+id: 6/6
+needs_review: 6/6
+qty: 6/6
+quote: 3/6
+Missing required quotes: 3/3
+
+ID  Expected    Actual      Reason
+S1  HOLD        HOLD        shortfall
+S2  MATCHED     MATCHED     equal_quantities
+S3  HOLD        HOLD        shortfall
+S4  NEEDS_DATA  NEEDS_DATA  incomplete_query
+S5  NEEDS_DATA  NEEDS_DATA  conflicting_query_status,incomplete_query
+S6  NEEDS_DATA  NEEDS_DATA  conflicting_query_status,incomplete_query
+C1  NEEDS_DATA  NEEDS_DATA  conflict
+C2  HOLD        HOLD        order_mismatch
+C3  HOLD        HOLD        excess
+C4  NEEDS_DATA  NEEDS_DATA  invalid_header
+C5  MATCHED     MATCHED     equal_quantities
+C6  NEEDS_DATA  NEEDS_DATA  incomplete_query
+T1  HOLD        HOLD        shortfall | unsupported: text evidence
+T2  NEEDS_DATA  NEEDS_DATA  invalid_quantity
+T3  MATCHED     MATCHED     equal_quantities | unsupported: text evidence
+T4  NEEDS_DATA  NEEDS_DATA  invalid_quantity
+T5  NEEDS_DATA  NEEDS_DATA  invalid_quantity
+T6  MATCHED     MATCHED     equal_quantities | unsupported: text evidence

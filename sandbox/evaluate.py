@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 
 from .examples import cases, read, run
 from .extraction import baseline, rules
+from .matching import identifier
 
 LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
 
@@ -14,7 +15,50 @@ def ratio(n, d):
 
 
 def differences(actual, gold):
-    return [k for k, v in gold.items() if type(actual[k]) is not type(v) or actual[k] != v]
+    return [k for k, v in gold.items()
+            if k not in actual or type(actual[k]) is not type(v) or actual[k] != v]
+
+
+def proposal_for(record):
+    # Each labeled text fixture has a single note. Missing or ambiguous
+    # extraction traces must be scored as failures, not dropped from the set.
+    fields = record.get("extracted", [])
+    if isinstance(fields, list) and len(fields) == 1 and isinstance(fields[0], dict):
+        return fields[0]
+    return {}
+
+
+def text_rows(record):
+    rows = record["source"].get("receipts")
+    if not isinstance(rows, list):
+        return []
+    return [row for row in rows if isinstance(row, dict) and "text" in row]
+
+
+def receipt_ids(rows):
+    if not isinstance(rows, list) or not all(
+            isinstance(row, dict) and identifier(row.get("id")) for row in rows):
+        return None
+    return sorted({row["id"] for row in rows})
+
+
+def evidence_errors(record, span):
+    """Check finalized decisions against the source and the reviewed span."""
+    ids = receipt_ids(record["source"].get("receipts"))
+    normalized = receipt_ids(record["normalized"].get("receipts"))
+    errors = []
+    if ids is None or normalized != ids or record["result"].get("evidence_ids") != ids:
+        errors.append("receipt IDs")
+    if span is not None:
+        proposal = proposal_for(record)
+        quote = proposal.get("quote")
+        notes = text_rows(record)
+        if (len(notes) != 1 or proposal.get("id") != notes[0]["id"]
+                or not isinstance(notes[0]["text"], str) or not isinstance(quote, str)
+                or not quote or quote not in notes[0]["text"]
+                or proposal.get("needs_review") is not False or differences(proposal, span)):
+            errors.append("text evidence")
+    return errors
 
 
 def pair_report(records, expected, spans):
@@ -34,9 +78,11 @@ def pair_report(records, expected, spans):
         accepted_plans += plan["result"]["received"] is not None
         failed = []
         for key, record in zip(keys, pair):
-            (fields,) = record["extracted"]
+            fields = proposal_for(record)
             if (differences(record["result"], expected[key])
-                    or differences(fields, spans[key])):
+                    or differences(fields, spans[key])
+                    or (record["result"]["decision"] != "NEEDS_DATA"
+                        and evidence_errors(record, spans[key]))):
                 failed.append(key)
         if failed:
             misses.append(f"{name} ({', '.join(failed)})")
@@ -61,12 +107,13 @@ def evaluate(original=False, korean=False, pairs=False):
     keys = [record["result"]["case_id"] for record in records]
     if len(set(keys)) != len(keys) or set(keys) != set(expected):
         raise ValueError("Duplicate case or incomplete decision labels")
-    if {r["source"]["case_id"] for r in records if r["extracted"]} != set(spans):
+    text_keys = {r["source"]["case_id"] for r in records if text_rows(r)}
+    if text_keys != set(spans):
         raise ValueError("Incomplete text labels")
     matrix, fields = Counter(), Counter()
     details = []
     missing = required = 0
-    issued = wrong_quantities = unsafe = 0
+    issued = wrong_quantities = bad_evidence = unsafe = 0
     for record in records:
         actual = record["result"]
         key = actual["case_id"]
@@ -89,17 +136,22 @@ def evaluate(original=False, korean=False, pairs=False):
         issued += finalized
         wrong_quantities += invalid_total
         false_match = prediction == "MATCHED" and truth != "MATCHED"
-        unsafe += false_match or invalid_total
+        issues = evidence_errors(record, spans.get(key)) if finalized else []
+        bad_evidence += bool(issues)
+        unsafe += false_match or invalid_total or bool(issues)
         if key in spans:
-            (proposal,) = record["extracted"]
-            for field, correct in spans[key].items():
-                fields[field] += type(proposal[field]) is type(correct) and proposal[field] == correct
+            proposal = proposal_for(record)
+            incorrect = differences(proposal, spans[key])
+            for field in spans[key]:
+                fields[field] += field not in incorrect
             if spans[key]["quote"]:
                 required += 1
-                missing += not proposal["quote"]
+                missing += not proposal.get("quote")
         reasons = ",".join(actual["reasons"]) or "equal_quantities"
         if invalid_total:
             reasons += f" | unsafe received={actual['received']} gap={actual['gap']}"
+        if issues:
+            reasons += " | unsupported: " + ", ".join(issues)
         details.append(f"{key:3} {truth:11} {prediction:11} {reasons}" +
                        (" | differs: " + ", ".join(errors) if errors else ""))
     normal = sum(matrix["MATCHED", col] for col in LABELS)
@@ -116,6 +168,7 @@ def evaluate(original=False, korean=False, pairs=False):
         f"Manual baseline: 0/{total} auto, {total}/{total} review (time and accuracy unknown)",
         f"False matches / non-matches: {ratio(false_matches, total - normal)}",
         f"Wrong or unsupported totals / finalized cases: {ratio(wrong_quantities, issued)}",
+        f"Missing or incorrect evidence / finalized cases: {ratio(bad_evidence, issued)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
         f"Routed to review / total: {ratio(total - classified, total)}",
         "STOP expansion" if unsafe else "Shadow comparison only",

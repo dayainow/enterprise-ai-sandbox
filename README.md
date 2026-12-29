@@ -31,7 +31,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
-| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match or an incorrect confirmed quantity or gap exits with status 1. |
+| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match, an unsupported total or missing evidence on a finalized case exits with status 1. |
 | `python3 -m sandbox.evaluate --korean` | Reproduce the [separate 12-note evaluation](evidence/korean.txt) with the same rules. |
 | `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
@@ -92,6 +92,12 @@ In JSON, `observed` is null when there is no readable quantity and evidence is i
 Run `python3 -m tests.simulate_quantity_error` separately. **Exit code 1 is intentional.** This [fault simulation](evidence/quantity-error.txt) deliberately feeds the matcher a planned inspection of 41 units as a completed receipt. The invoice bills 47. A six-unit shortfall triggers HOLD, so the false-match count stays at 0/8. The evaluator still stops expansion because one of four finalized cases has an unsupported total. The unmodified [paired run](evidence/pairs.txt) reports 0/3.
 
 The denominator includes cases that issue a final decision or supply a received quantity or gap. A correct decision with the wrong gap also fails. A request for more data with both totals left unknown can reduce coverage without inventing a count. This check requires labeled examples and runs offline.
+
+### What if the numbers are right but the evidence disappears?
+
+Run `python3 -m tests.simulate_evidence_error`. This [simulation](evidence/evidence-error.txt) drops the quoted phrases after extraction. The three affected cases retain the correct totals and decisions, but the evaluator flags **3/9 finalized cases** and exits with status 1. The [ordinary run](evidence/results.txt) flags 0/9. The evaluator also checks receipt IDs across the source, normalized rows and decision. For the single-note fixtures it checks the extracted fields against the reviewed label and verifies the quote against the original note.
+
+A case can fail both the quantity and evidence checks. The stop decision counts it once. A missing quote on a case left unresolved still appears in the coverage report.
 
 ## 90-second walkthrough
 
