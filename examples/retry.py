@@ -6,11 +6,15 @@ import subprocess
 import sys
 import tempfile
 from contextlib import closing
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from sandbox.examples import read
+from sandbox.examples import read, run
+from sandbox.extraction import baseline
+from sandbox.matching import connect
 from sandbox.review import SnapshotError, review
 
 
@@ -73,6 +77,35 @@ def replay():
                 proc.check_returncode()
                 print(proc.stdout, end="")
         check_mixed_retry(work / ".sandbox/review.db")
+        check_same_input(work, purchase, document, initial)
+
+
+def check_same_input(work, purchase, bill, initial):
+    print("\n별도 모의 시험 | 같은 입고 자료에 기준선과 현행 규칙을 순서대로 적용")
+    path = work / "comparison.db"
+    page = dict(initial, case_id="SAME", snapshot_seq=1, complete=False, source_error="timeout")
+    interrupted = connect(purchase, bill, page)
+    review(path, interrupted, run(interrupted)["result"], "두 번째 페이지 확인")
+    page = dict(initial, case_id="SAME", snapshot_seq=2,
+                receipts=initial["receipts"] + [dict(id="G2", text="오늘 오전에 20개 전부 입고됐습니다.")])
+    case = connect(purchase, bill, page)
+    # Simulate the earlier reader inside this disposable review only.
+    earlier = partial(run, extract=baseline)
+    with patch("sandbox.review.run", earlier):
+        review(path, case, earlier(case)["result"], "G2 원문 확인 요청")
+    first, old, notes, head = stored_review(path)
+    (work / "examples/s1/receipts.json").write_text(json.dumps(page), encoding="utf8")
+    command = [sys.executable, "-m", "sandbox", "SAME", "--db", path.name]
+    output = subprocess.check_output(command, cwd=work, encoding="utf8")
+    print(output, end="")
+    if subprocess.check_output(command, cwd=work, encoding="utf8") != output:
+        raise RuntimeError("Reopening changed the comparison")
+    original, latest, saved, current = stored_review(path)
+    if ((first, notes, head) != (original, saved, current)
+            or latest.get("snapshot_first_result") != old["result"]
+            or latest["result"]["decision"] != "MATCHED"):
+        raise RuntimeError("The original decision, prior reading or notes did not survive")
+    print("다시 열기 | 조회 순번", current["snapshot_seq"], "유지 · 최초 판정과 메모", len(saved), "건 보존")
 
 
 def stored_review(path):

@@ -22,6 +22,14 @@ def _verify_stored_key(source, case):
         raise SnapshotError("기존 청구와 발주번호 또는 품목이 일치하지 않습니다.")
 
 
+def _snapshot(case):
+    # Receipt order may change across retries. Retain duplicates and all fields.
+    source = dict(case)
+    if isinstance(source.get("receipts"), list):
+        source["receipts"] = sorted(source["receipts"], key=lambda r: json.dumps(r, sort_keys=True))
+    return json.dumps(source, sort_keys=True, ensure_ascii=False)
+
+
 def _check_snapshot(db, key, case):
     # Keep a head even for first-time matches, which have no review row.
     db.execute("""CREATE TABLE IF NOT EXISTS snapshot_heads (
@@ -37,11 +45,7 @@ def _check_snapshot(db, key, case):
     if type(seq) is not int or seq < 0:
         raise SnapshotError("조회 순번은 0 이상의 정수여야 합니다.")
 
-    # Receipt order may change across retries. Retain duplicates and all fields.
-    source = dict(case)
-    if isinstance(source.get("receipts"), list):
-        source["receipts"] = sorted(source["receipts"], key=lambda r: json.dumps(r, sort_keys=True))
-    snapshot = json.dumps(source, sort_keys=True, ensure_ascii=False)
+    snapshot = _snapshot(case)
     if row:
         previous = json.loads(row[0])
         _verify_stored_key(previous, case)
@@ -85,7 +89,7 @@ def review(path, case, result, note=None):
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
     key = case["case_id"], case["invoice"]
-    payload = json.dumps({"input": case, "result": result}, ensure_ascii=False)
+    latest = {"input": case, "result": result}
     with closing(sqlite3.connect(path)) as db, db:
         # Serialize the sequence check and review update in one transaction.
         db.execute("BEGIN IMMEDIATE")
@@ -98,14 +102,23 @@ def review(path, case, result, note=None):
         ).fetchone()
         if row:
             first = json.loads(row[0])
+            previous = json.loads(row[1])
             _verify_stored_key(first["input"], case)
-            _verify_stored_key(json.loads(row[1])["input"], case)
+            _verify_stored_key(previous["input"], case)
             notes = json.loads(row[2])
-            db.execute("UPDATE reviews SET latest=? WHERE scenario=? AND invoice=?", (payload, *key))
+            # A rule change can alter the decision without a new receipt. Keep
+            # the first reading of this input even when the review began earlier.
+            if _snapshot(previous["input"]) == _snapshot(case):
+                prior = previous.get("snapshot_first_result", previous["result"])
+                if json.dumps(prior, sort_keys=True) != json.dumps(result, sort_keys=True):
+                    latest["snapshot_first_result"] = prior
+            db.execute("UPDATE reviews SET latest=? WHERE scenario=? AND invoice=?",
+                       (json.dumps(latest, ensure_ascii=False), *key))
         elif matched:
             # A successful retry refreshes an existing review, never opens one.
             return None
         else:
+            payload = json.dumps(latest, ensure_ascii=False)
             first, notes = json.loads(payload), []
             db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, '[]')", (*key, payload, payload))
         if note:
@@ -114,5 +127,7 @@ def review(path, case, result, note=None):
                 notes.append(entry)
                 db.execute("UPDATE reviews SET notes=? WHERE scenario=? AND invoice=?",
                            (json.dumps(notes, ensure_ascii=False), *key))
-        return dict(first=first, notes=notes,
-                    status="확인 중" if notes else "미처리")
+        state = dict(first=first, notes=notes, status="확인 중" if notes else "미처리")
+        if "snapshot_first_result" in latest:
+            state["snapshot_first_result"] = latest["snapshot_first_result"]
+        return state

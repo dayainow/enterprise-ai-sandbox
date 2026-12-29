@@ -6,10 +6,13 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 from sandbox.__main__ import catalog_for
 from sandbox.examples import cases, run
+from sandbox.extraction import baseline
 from sandbox.review import SnapshotError, review
 
 
@@ -38,6 +41,40 @@ class Review(unittest.TestCase):
         self.assertEqual(later["first"], initial["first"])
         self.assertEqual(later["first"]["result"]["gap"], 20)
         self.assertEqual(len(later["notes"]), 2)
+
+    def test_same_input_reinterpreted_after_a_timeout_retains_both_decisions(self):
+        first = self.save(dict(self.first, snapshot_seq=1, complete=False), "재조회")
+        rows = self.first["receipts"] + [dict(id="G2", text="오늘 오전에 20개 전부 입고됐습니다.")]
+        case = dict(self.first, snapshot_seq=2, receipts=rows)
+        old = partial(run, extract=baseline)
+        prior = old(case)["result"]
+        self.assertEqual(prior["observed"], 80)
+        with patch("sandbox.review.run", old):
+            saved = review(self.db, case, prior, "원문 문의")
+        for attempt in (dict(case, receipts=rows[::-1]), case, case):
+            state = self.save(attempt)
+            self.assertEqual(state["first"], first["first"])
+            self.assertEqual(state["notes"], saved["notes"])
+            self.assertEqual(state["snapshot_first_result"], prior)
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
+            original, latest, notes = map(json.loads, row)
+        self.assertEqual(original, first["first"])
+        self.assertEqual(latest["snapshot_first_result"], prior)
+        self.assertEqual(latest["result"]["decision"], "MATCHED")
+        self.assertEqual(notes, saved["notes"])
+        with self.assertRaises(SnapshotError):
+            review(self.db, case, prior, "과거 판정")
+        self.assertEqual(self.save(case), state)
+        newer = self.save(dict(case, snapshot_seq=3))
+        self.assertNotIn("snapshot_first_result", newer)
+        self.assertEqual(newer["notes"], saved["notes"])
+
+    def test_changed_unnumbered_source_is_not_a_reinterpretation(self):
+        self.save(dict(self.first, complete=False), "재조회")
+        self.save(self.first, "전표 확인")
+        full = dict(self.first, receipts=[dict(id="G1", qty=100)])
+        self.assertNotIn("snapshot_first_result", self.save(full))
 
     def test_scenarios_are_isolated(self):
         self.save(self.first, "문의")
@@ -216,7 +253,14 @@ class Review(unittest.TestCase):
         self.assertIn("입고 페이지 청구번호 INV-18 · 전표 합계 100", output)
         self.assertIn("입고 페이지 청구번호 INV-17 · 전표 합계 100", output)
         self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 5)
-        self.assertEqual(output.count("MATCHED → 대조 완료"), 1)
+        retry, comparison = output.split("별도 모의 시험 |")
+        self.assertEqual(retry.count("MATCHED → 대조 완료"), 1)
+        self.assertNotIn("동일 자료 재판정", retry)
+        self.assertIn("입고 100 · 차이 0 | MATCHED", comparison)
+        self.assertIn("동일 자료 재판정 | 입고 자료 변경 없음", comparison)
+        self.assertIn("이 자료의 첫 판정 | G1, G2 | 관측 80", comparison)
+        self.assertIn("최초 판정 | G1 | 관측 80", comparison)
+        self.assertIn("조회 순번 2 유지 · 최초 판정과 메모 2 건 보존", comparison)
         self.assertIn("저장 거부 | 현재 조회 자료와 판정이 일치하지 않습니다.", output)
         self.assertIn("저장 유지 | 순번 4", output)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))

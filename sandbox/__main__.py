@@ -106,11 +106,17 @@ def main():
         show(record)
         if state is None:
             continue
+        first = state["first"]
+        prior = state.get("snapshot_first_result")
+        if prior:
+            summary, reasons = describe(record["source"], prior)
+            print("동일 자료 재판정 | 입고 자료 변경 없음 · 판정 근거 확인 필요")
+            label = "최초 판정" if prior == first["result"] else "이 자료의 첫 판정"
+            print(label, "|", summary, "→", prior["action"], "·", reasons)
         print("검토함 | 담당자", state["status"], "· 메모", len(state["notes"]), "건")
         for entry in state["notes"]:
             print(entry["action"], "→", entry["memo"])
-        first = state["first"]
-        if first["result"] != record["result"]:
+        if first["result"] != record["result"] and first["result"] != prior:
             summary, reasons = describe(first["input"], first["result"])
             print("최초 판정 |", summary, "·", reasons)
 
