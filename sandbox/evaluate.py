@@ -13,10 +13,11 @@ def ratio(n, d):
     return f"{n}/{d}" if d else "N/A"
 
 
-def evaluate(original=False):
+def evaluate(original=False, korean=False):
     extractor = baseline if original else rules
-    records = [run(case, extractor) for case in cases()]
-    expected, spans = read("expected.json"), read("extractions.json")
+    records = [run(case, extractor) for case in cases(korean=korean)]
+    prefix = "korean/" if korean else ""
+    expected, spans = read(prefix + "expected.json"), read(prefix + "extractions.json")
     keys = [record["result"]["case_id"] for record in records]
     if len(set(keys)) != len(keys) or set(keys) != set(expected):
         raise ValueError("Duplicate case or incomplete decision labels")
@@ -51,8 +52,9 @@ def evaluate(original=False):
     false_matches = classified - correct
     total = len(records)
     version = "pattern baseline" if original else "extended rules"
+    dataset = "Separate synthetic Korean notes" if korean else "Synthetic fixtures"
     lines = [
-        f"Synthetic fixtures | Korean {version} | no model run",
+        f"{dataset} | Korean {version} | no model run",
         f"Manual baseline: 0/{total} auto, {total}/{total} review (time and accuracy unknown)",
         f"False matches / non-matches: {ratio(false_matches, total - normal)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
@@ -73,8 +75,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--trace", action="store_true", help="JSON Lines, one per input")
     parser.add_argument("--baseline", action="store_true", help="original Korean pattern")
+    parser.add_argument("--korean", action="store_true", help="evaluate the separate Korean note set")
     args = parser.parse_args()
-    records, report, unsafe = evaluate(args.baseline)
+    records, report, unsafe = evaluate(args.baseline, args.korean)
     if args.trace:
         for record in records:
             print(json.dumps(record, ensure_ascii=False, sort_keys=True))

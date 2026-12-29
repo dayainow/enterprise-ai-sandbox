@@ -9,7 +9,9 @@ def describe(case, result):
     ids = ", ".join(result["evidence_ids"]) or "—"
     gap = result["gap"]
     if gap is None:
-        detail = f"관측 {result['observed']} · 확정 입고 및 차이 미정"
+        observed = result["observed"]
+        detail = "관측 수량 미상" if observed is None else f"관측 {observed}"
+        detail += " · 확정 입고 및 차이 미정"
     else:
         difference = "차이 0" if gap == 0 else f"{abs(gap)}개 " + ("부족" if gap > 0 else "초과")
         detail = f"입고 {result['received']} · {difference}"
@@ -29,8 +31,13 @@ def show(record):
     print(summary, "→", result["action"])
     if reasons:
         print("근거 |", reasons)
-    for fields in record["extracted"]:
-        print("원문 |", fields["quote"] or "수량 확인 필요")
+    if record["extracted"]:
+        notes = (row for row in case["receipts"] if isinstance(row, dict) and "text" in row)
+        for row, fields in zip(notes, record["extracted"]):
+            if fields["needs_review"]:
+                print("원문 확인 필요 |", fields["id"], "·", row["text"])
+            else:
+                print("원문 |", fields["quote"])
 
 
 def main():
@@ -44,6 +51,8 @@ def main():
         parser.error("개별 검토 건에만 빈칸이 아닌 메모를 남길 수 있습니다.")
     catalog = {case["case_id"]: case for case in cases()}
     demo = args.scenario == "demo"
+    if not demo and args.scenario not in catalog:
+        catalog = {case["case_id"]: case for case in cases(korean=True)}
     sequence = ["S1", "S4", "S2", "T1"] if demo else [args.scenario]
     for index, key in enumerate(sequence):
         if key not in catalog:

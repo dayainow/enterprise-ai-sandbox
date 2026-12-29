@@ -93,3 +93,21 @@ class Matching(unittest.TestCase):
         self.assert_unknown(partial)
         self.assertEqual(partial["action"], "입고 내역 재조회")
         self.assertEqual(partial["observed"], 9)
+
+    def test_no_observation_is_different_from_zero(self):
+        for receipts in (None, [{"id": "R"}], [{"id": "R", "qty": 5}, {"id": "R", "qty": 6}]):
+            result = match(dict(self.source, receipts=receipts))
+            self.assert_unknown(result)
+            self.assertIsNone(result["observed"])
+        for receipts in ([], [{"id": "R", "qty": 0}]):
+            result = match(dict(self.source, receipts=receipts))
+            self.assertEqual((result["observed"], result["received"], result["gap"]), (0, 0, 13))
+        partial = match(dict(self.source, complete=False, receipts=[]))
+        self.assertIsNone(partial["observed"])
+
+    def test_partial_readable_subtotal_survives_unknown_line(self):
+        for qty in (0, 9):
+            result = run(dict(self.source, receipts=[{"id": "R", "qty": qty},
+                                                     {"id": "P", "text": "4개 예정"}]))["result"]
+            self.assert_unknown(result)
+            self.assertEqual(result["observed"], qty)

@@ -56,7 +56,10 @@ def match(case):
         values.add(qty)
     if any(len(values) > 1 for values in by_id.values()):
         errors.append("conflict")
-    observed = sum(next(iter(v)) for v in by_id.values() if len(v) == 1)
+    # An unreadable receipt supplies no quantity. Keep an explicit zero, a
+    # readable subtotal, or zero for a successful empty query.
+    known = [next(iter(v)) for v in by_id.values() if len(v) == 1]
+    observed = sum(known) if known or not errors else None
     received = None if errors else observed
     gap = None if errors else billed - received
     if errors:

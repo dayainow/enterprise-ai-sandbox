@@ -32,6 +32,8 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
 | `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match exits with status 1. |
+| `python3 -m sandbox.evaluate --korean` | Reproduce the [separate 12-note evaluation](evidence/korean.txt) with the same rules. |
+| `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
 | `python3 -m sandbox.evaluate --trace` | Rebuild the [per-case evidence](evidence/trace.jsonl) as JSON Lines. |
 | `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and replay. |
 
@@ -56,6 +58,14 @@ The [extractor](sandbox/extraction.py) receives only a receipt ID and text. It p
 | Extended rules | 0/14 | 4/4 | 14/18 |
 
 The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 18-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
+
+### What did the rules miss?
+
+We labeled [12 additional synthetic notes](examples/korean) before running the unchanged extractor. All orders and invoices are for 24 units. The notes include negations, corrections, future deliveries and straightforward controls. We count only unambiguous completed quantities as evidence.
+
+The [separate evaluation](evidence/korean.txt) found **0/8 false matches but only 2/4 normal invoices automatically matched**. Of four shortages, only one was identified as a shortage. The other three went to a person for source verification. Overall, 10/12 required review and 5/8 required quotes were missed. This small, deliberately difficult sample measures failure modes. It cannot predict a customer’s workload.
+
+Try `python3 -m sandbox K05`. The note explicitly corrects 24 units to 21. The current rules cannot parse this correction, so the buyer sees the source sentence and an unknown observation. In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 
 ## 90-second walkthrough
 

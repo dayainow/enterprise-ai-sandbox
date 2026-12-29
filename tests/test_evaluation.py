@@ -32,3 +32,24 @@ class Evaluation(unittest.TestCase):
 
     def test_no_denominator(self):
         self.assertEqual(ratio(0, 0), "N/A")
+
+    def test_korean_set_is_separate_and_quotes_are_grounded(self):
+        records, report, unsafe = evaluate(korean=True)
+        self.assertFalse(unsafe)
+        self.assertEqual(len(records), 12)
+        self.assertIn("False matches / non-matches: 0/8", report)
+        self.assertIn("Auto-matched / true matches: 2/4", report)
+        self.assertIn("Missing required quotes: 5/8", report)
+        labels = read("korean/extractions.json")
+        expected = read("korean/expected.json")
+        self.assertTrue(set(expected).isdisjoint(read("expected.json")))
+        for record in records:
+            key = record["source"]["case_id"]
+            row, = record["source"]["receipts"]
+            fields = labels[key]
+            self.assertEqual(fields["id"], row["id"])
+            self.assertEqual(fields["qty"], expected[key]["received"])
+            if fields["quote"]:
+                self.assertIn(fields["quote"], row["text"])
+            if expected[key]["decision"] == "NEEDS_DATA":
+                self.assertEqual(record["result"]["decision"], "NEEDS_DATA")

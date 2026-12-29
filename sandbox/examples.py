@@ -11,11 +11,11 @@ def read(name):
     return json.loads((EXAMPLES / name).read_text(encoding="utf8"))
 
 
-def cases():
-    first = connect(*(read("s1/" + name + ".json") for name in ("order", "invoice", "receipts")))
-    yield first
+def cases(korean=False):
+    if not korean:
+        yield connect(*(read("s1/" + name + ".json") for name in ("order", "invoice", "receipts")))
     # Independent snapshots reuse document numbers, never the quantities.
-    for case in read("cases.json"):
+    for case in read("korean/cases.json" if korean else "cases.json"):
         yield {"po": "PO-17", "invoice": "INV-17", "item": "A", **case}
 
 

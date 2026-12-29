@@ -56,3 +56,21 @@ class Extraction(unittest.TestCase):
                      "창고에서 10개를 모두 받을 예정입니다."):
             self.row["text"] = text
             self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")
+
+    def test_unreadable_correction_shows_source_instead_of_zero(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from sandbox.__main__ import show
+
+        self.row["text"] = "10개 입고 완료가 아니라 7개 입고 완료입니다."
+        wrong = dict(id="A-22", qty=10, quote="10개 입고 완료", needs_review=False)
+        case = dict(self.case, po="P", item="A", invoice="I")
+        record = run(case, lambda *_: wrong)
+        self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+        self.assertIsNone(record["result"]["observed"])
+        output = StringIO()
+        with redirect_stdout(output):
+            show(record)
+        self.assertIn("관측 수량 미상", output.getvalue())
+        self.assertIn(self.row["text"], output.getvalue())
+        self.assertNotIn("관측 0", output.getvalue())
