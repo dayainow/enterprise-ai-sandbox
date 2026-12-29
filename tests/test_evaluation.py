@@ -12,8 +12,8 @@ class Evaluation(unittest.TestCase):
         self.assertFalse(unsafe)
         self.assertIn("Auto-matched / true matches: 3/4", before)
         self.assertIn("Auto-matched / true matches: 4/4", after)
-        self.assertIn("Routed to review / total: 14/18", after)
-        self.assertIn("False matches / non-matches: 0/14", after)
+        self.assertIn("Routed to review / total: 15/19", after)
+        self.assertIn("False matches / non-matches: 0/15", after)
         labels = read("extractions.json")
         for record in records:
             if record["extracted"]:

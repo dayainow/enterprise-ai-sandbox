@@ -1,5 +1,8 @@
 """Single-line three-way match. Never turn a partial observation into a total."""
 
+RECEIPT_LINK_FIELDS = ("po", "item", "invoice")
+
+
 def identifier(value):
     return isinstance(value, str) and bool(value) and value.isprintable() and value == value.strip()
 
@@ -51,12 +54,18 @@ def match(case):
         errors.append("missing_receipts")
         rows = []
     by_id, ids, duplicates = {}, set(), 0
+    unlinked = set()
     for row in rows:
         if not isinstance(row, dict) or not identifier(row.get("id")):
             errors.append("invalid_receipt")
             continue
         key, qty = row["id"], row.get("qty")
         ids.add(key)
+        if any(field in row and (not identifier(row[field]) or row[field] != case.get(field))
+               for field in RECEIPT_LINK_FIELDS):
+            unlinked.add(key)
+            errors.append("receipt_link")
+            continue
         if not quantity(qty):
             errors.append("invalid_quantity")
             continue
@@ -68,13 +77,16 @@ def match(case):
         errors.append("conflict")
     # An unreadable receipt supplies no quantity. Keep an explicit zero, a
     # readable subtotal, or zero for a successful empty query.
-    known = [next(iter(v)) for v in by_id.values() if len(v) == 1]
+    # A conflicting copy disqualifies the entire receipt ID, in either order.
+    known = [next(iter(v)) for key, v in by_id.items() if len(v) == 1 and key not in unlinked]
     observed = sum(known) if known or not errors else None
     received = None if errors else observed
     gap = None if errors else billed - received
     if errors:
         decision = "NEEDS_DATA"
-        action = "입고 내역 재조회" if "incomplete_query" in errors else "원자료 확인"
+        action = "전표 연결 확인" if unlinked else "원자료 확인"
+        if "incomplete_query" in errors:
+            action = "입고 내역 재조회"
     elif received == ordered == billed:
         decision, action = "MATCHED", "대조 완료"
     else:
@@ -89,7 +101,10 @@ def match(case):
             action = "발주 수량 확인"
         if ordered != billed:
             errors.append("order_mismatch")
-    return dict(case_id=case.get("case_id"), ordered=ordered, billed=billed,
-                decision=decision, observed=observed, received=received, gap=gap,
-                evidence_ids=sorted(ids), duplicates=duplicates,
-                reasons=sorted(set(errors)), action=action)
+    result = dict(case_id=case.get("case_id"), ordered=ordered, billed=billed,
+                  decision=decision, observed=observed, received=received, gap=gap,
+                  evidence_ids=sorted(ids), duplicates=duplicates,
+                  reasons=sorted(set(errors)), action=action)
+    if unlinked:
+        result["unlinked_ids"] = sorted(unlinked)
+    return result

@@ -101,6 +101,41 @@ class Matching(unittest.TestCase):
             changed[i] = dict(docs[i], **{key: "other"})
             self.assert_unknown(match(connect(*changed)))
 
+    def test_receipt_must_belong_to_the_invoice_line_even_after_text_extraction(self):
+        line = dict(po="PX", item="Z", invoice="IX")
+        first = dict(id="R1", qty=9, **line)
+        for content in (dict(qty=4), dict(text="4개 입고 완료")):
+            second = dict(id="R2", **content, **line)
+            case = dict(self.source, receipts=[first, second], **line)
+            self.assertEqual(run(case)["result"]["decision"], "MATCHED")
+            for key, value in itertools.product(line, ("other", None, "", 4)):
+                with self.subTest(key=key, value=value, content=content):
+                    changed = dict(second, **{key: value})
+                    record = run(dict(case, receipts=[first, changed]))
+                    self.assertEqual(record["normalized"]["receipts"][1][key], value)
+                    result = record["result"]
+                    self.assert_unknown(result)
+                    self.assertEqual(result["observed"], 9)
+                    self.assertEqual(result["evidence_ids"], ["R1", "R2"])
+                    self.assertEqual(result["unlinked_ids"], ["R2"])
+                    self.assertEqual(result["action"], "전표 연결 확인")
+
+    def test_same_id_with_conflicting_items_cannot_supply_a_subtotal(self):
+        rows = [dict(id="R", qty=13, item=item) for item in ("X", "Y")]
+        for order in (rows, rows[::-1]):
+            result = match(dict(self.source, po="P", invoice="I", item="X", receipts=order))
+            self.assert_unknown(result)
+            self.assertIsNone(result["observed"])
+            self.assertEqual(result["unlinked_ids"], ["R"])
+
+    def test_timeout_still_requires_retry_when_a_receipt_cannot_be_linked(self):
+        case = next(c for c in cases() if c["case_id"] == "S7")
+        result = run(dict(case, source_error="timeout"))["result"]
+        self.assert_unknown(result)
+        self.assertEqual(result["observed"], 80)
+        self.assertEqual(result["action"], "입고 내역 재조회")
+        self.assertIn("receipt_link", result["reasons"])
+
     def test_follow_up_depends_on_completeness(self):
         case = dict(self.source, receipts=[dict(id="R", qty=9)])
         self.assertEqual(match(case)["action"], "추가 입고 전표 확인")

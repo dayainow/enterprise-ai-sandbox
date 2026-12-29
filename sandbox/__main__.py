@@ -19,6 +19,8 @@ def describe(case, result):
         difference = "차이 0" if gap == 0 else f"{abs(gap)}개 " + ("부족" if gap > 0 else "초과")
         detail = f"입고 {result['received']} · {difference}"
     details = list(result["reasons"])
+    if result.get("unlinked_ids"):
+        details.append("연결 미확인 전표 " + ", ".join(result["unlinked_ids"]))
     if isinstance(case.get("source_error"), str) and case["source_error"]:
         details.append(case["source_error"])
     if result["duplicates"]:

@@ -1,16 +1,16 @@
 Synthetic fixtures | Korean pattern baseline | no model run
-Manual baseline: 0/18 auto, 18/18 review (time and accuracy unknown)
-False matches / non-matches: 0/14
+Manual baseline: 0/19 auto, 19/19 review (time and accuracy unknown)
+False matches / non-matches: 0/15
 Wrong or unsupported totals / finalized cases: 0/8
 Missing or incorrect evidence / finalized cases: 0/8
 Auto-matched / true matches: 3/4
-Routed to review / total: 15/18
+Routed to review / total: 16/19
 Shadow comparison only
 
 Expected \ actual      MATCHED        HOLD  NEEDS_DATA
 MATCHED                      3           0           1
 HOLD                         0           5           0
-NEEDS_DATA                   0           0           9
+NEEDS_DATA                   0           0          10
 
 Text field accuracy (includes correct abstentions)
 id: 6/6
@@ -26,6 +26,7 @@ S3  HOLD        HOLD        shortfall
 S4  NEEDS_DATA  NEEDS_DATA  incomplete_query
 S5  NEEDS_DATA  NEEDS_DATA  conflicting_query_status,incomplete_query
 S6  NEEDS_DATA  NEEDS_DATA  conflicting_query_status,incomplete_query
+S7  NEEDS_DATA  NEEDS_DATA  receipt_link
 C1  NEEDS_DATA  NEEDS_DATA  conflict
 C2  HOLD        HOLD        order_mismatch
 C3  HOLD        HOLD        excess

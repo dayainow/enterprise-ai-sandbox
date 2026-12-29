@@ -5,6 +5,7 @@
   "S4":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1"],"observed":80},
   "S5":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1","G2"],"observed":100,"action":"입고 내역 재조회"},
   "S6":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1"],"observed":80,"action":"입고 내역 재조회"},
+  "S7":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1","G2"],"observed":80,"unlinked_ids":["G2"],"action":"전표 연결 확인"},
   "C1":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G3"]},
   "C2":{"decision":"HOLD","received":90,"gap":0,"evidence_ids":["G4"]},
   "C3":{"decision":"HOLD","received":43,"gap":-1,"evidence_ids":["R7"]},

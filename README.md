@@ -29,6 +29,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S4 --json` | Compare observed 80 with null received and gap after a timeout. |
 | `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
+| `python3 -m sandbox S7 --json` | Find which receipt belongs to a different item and why the total is unknown. |
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
 | `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match, an unsupported total or missing evidence on a finalized case exits with status 1. |
@@ -62,15 +63,19 @@ The [extractor](sandbox/extraction.py) receives only a receipt ID and text. It p
 
 **Query reliability.** S5 and S6 carry both `complete=true` and a timeout. The [previous matcher](evidence/before-source-error.txt) incorrectly matched S5 and reported a shortage for S6. The [current matcher](evidence/results.txt) requests a retry for both. It preserves the observed quantity and leaves the confirmed total and gap null. Only an absent, null or empty-string `source_error` clears this check. A silently missing page can still go undetected.
 
-**Korean extraction.** Both patterns below use the current query checks.
+**Receipt identity.** S7 has 80 units of A and 20 of B. The [previous matcher](evidence/before-receipt-link.txt) accepted all 100 as A. The [new trace](evidence/trace.jsonl) retains both receipt IDs, marks G2 as unlinked and shows 80 observed. A buyer must check G2 before confirming a shortage or a match. This change reduced false matches from 1/15 to 0/15 on the same fixtures.
+
+Rows inherit the page identity when they omit identifiers. Any explicit `po`, `item` or `invoice` must agree with the document, including on Korean notes. If a copy disagrees, the entire receipt ID is excluded from the subtotal. Missing item tags on a mislabeled page can still hide a mix-up.
+
+**Korean extraction.** Both patterns below use the current query and receipt checks.
 
 | Method | False matches / exceptions | Auto-matched / normal | Reviews / total |
 | --- | ---: | ---: | ---: |
-| Manual review | No automatic decisions | 0/4 | 18/18 |
-| Initial pattern | 0/14 | 3/4 | 15/18 |
-| Extended rules | 0/14 | 4/4 | 14/18 |
+| Manual review | No automatic decisions | 0/4 | 19/19 |
+| Initial pattern | 0/15 | 3/4 | 16/19 |
+| Extended rules | 0/15 | 4/4 | 15/19 |
 
-The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 18-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
+The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 19-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
 
 ### What did the rules miss?
 
@@ -128,6 +133,6 @@ Before extraction, the evaluator now checks decision labels, signed gaps, receip
 
 ## 한국어 빠른 시작
 
-`python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다.
+`python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다. `python3 -m sandbox S7 --json`에서는 품목 B의 전표 G2를 따로 표시합니다. 품목 A는 80개만 관측됐고 부족 여부는 미정입니다.
 
-`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다. `python3 examples/retry.py`는 같은 청구를 임시 복사본에서 여섯 번 처리합니다. 3번의 보류 판정은 뒤늦은 2번 응답, 청구번호 누락, 품목 B의 응답을 받아도 유지됩니다. 4번의 청구번호와 품목 A가 모두 확인되면 일치로 갱신합니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다. `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
+`python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다. `python3 examples/retry.py`는 같은 청구를 임시 복사본에서 일곱 번 처리합니다. 3번의 보류 판정은 뒤늦은 2번 응답, 청구번호 누락, 품목 B의 응답, 조회 완료 표시가 중복된 자료를 받아도 유지됩니다. 4번의 자료를 바로잡으면 일치로 갱신합니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다. `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.

@@ -2,7 +2,7 @@
 import re
 from typing import Callable
 
-from .matching import quantity
+from .matching import RECEIPT_LINK_FIELDS, quantity
 
 Extractor = Callable[[str, str], dict]
 
@@ -94,5 +94,6 @@ def normalize(case, extract: Extractor = rules):
         if "qty" in row and (not quantity(row["qty"]) or row["qty"] != fields["qty"]):
             fields = unknown(key)
         trace.append(fields)
-        normalized.append(dict(id=key, qty=fields["qty"]))
+        links = {field: row[field] for field in RECEIPT_LINK_FIELDS if field in row}
+        normalized.append(dict(id=key, qty=fields["qty"], **links))
     return dict(case, receipts=normalized), trace
