@@ -2,8 +2,10 @@
 import json
 import sqlite3
 from contextlib import closing
+from copy import deepcopy
 from pathlib import Path
 
+from .examples import run
 from .matching import identifier, invoice_references_match, valid_line
 
 
@@ -56,9 +58,12 @@ def _check_snapshot(db, key, case):
 
 
 def review(path, case, result, note=None):
+    # Validate and persist the same snapshot even if the caller reuses its input.
+    case = deepcopy(case)
     # SQLite TEXT affinity can silently merge an integer key with a string.
     # Check before both read and write paths, including legacy databases.
-    if not identifier(case.get("case_id")) or case["case_id"] != result.get("case_id"):
+    if (not identifier(case.get("case_id")) or not isinstance(result, dict)
+            or case["case_id"] != result.get("case_id")):
         raise SnapshotError("사례 ID가 없거나 판정과 일치하지 않습니다.")
     if not identifier(case.get("invoice")):
         raise SnapshotError("청구번호를 확인하세요. 앞뒤 공백이 없는 문자열이 필요합니다.")
@@ -66,6 +71,12 @@ def review(path, case, result, note=None):
         if not invoice_references_match(case):
             raise SnapshotError("발주서 또는 입고 자료에 표시된 청구번호가 청구서와 다릅니다.")
         raise SnapshotError("발주서, 청구서, 입고 자료의 발주번호와 품목을 확인하세요.")
+    # A case ID survives retries. Recompute with the local rules before trusting
+    # a decision or attaching a note. JSON distinguishes 0, false and 0.0.
+    verified = run(case)["result"]
+    if json.dumps(result, sort_keys=True) != json.dumps(verified, sort_keys=True):
+        raise SnapshotError("현재 조회 자료와 판정이 일치하지 않습니다.")
+    result = verified
     path = Path(path)
     matched = result["decision"] == "MATCHED"
     if matched and note:

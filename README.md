@@ -44,6 +44,8 @@ The demo, JSON output and evaluation are read-only. Individual exceptions persis
 
 **Out-of-order retries.** In `python3 examples/retry.py`, snapshot 3 confirms an 80-unit receipt. Snapshot 2 arrives late with 100 units. The CLI rejects it before displaying a decision or saving notes. Snapshot 4 fails four times due to a missing invoice ID, the wrong item, contradictory completion flags and a receipt page for INV-18. Each attempt leaves the 20-unit shortfall and the buyer’s note intact. Correcting the page to INV-17 confirms the full 100 units.
 
+**A stale decision on a new input.** The last step calls the Python review function directly with snapshot 5's timeout and snapshot 4's successful match. Both carry the same case ID. Before opening SQLite, the function recomputes the decision from a copy of the input using the local rules. A mismatch in any result field rejects the write. The [replay](evidence/retry.txt) verifies that snapshot 4, the original evidence and the note survive. This checks consistency with the current rules. It cannot establish whether the source reported the correct facts or repair past records.
+
 The order and receipt page may omit the `invoice` field. If present, it must match the invoice document exactly. A conflict leaves the observed quantity, confirmed quantity and gap unknown in `--json`. The source retains the supplied references as `order_invoice` or `page_invoice`. The review command exits with status 2 before reading notes or advancing the sequence. Without these references, the join relies on the purchase order and item.
 
 **Conflicting JSON fields.** A receipt containing `"qty":80,"qty":100` used to count as 100. The reader now rejects any repeated field within one object, even if both values agree. The command exits with status 2 and identifies the file and field. This blocks the entire file before a decision, a review update or an evaluation score can be issued. Separate rows with the same receipt ID still follow the matching rules. S3 counts G1 once.
@@ -156,6 +158,6 @@ Before extraction, the evaluator checks decisions, next actions, signed gaps, re
 
 `python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다.
 
-`python3 examples/retry.py`에서 조회 순번 4의 마지막 두 응답을 비교합니다. 전표 합계는 둘 다 100개입니다. 입고 페이지에 INV-18이 적혀 있으면 기존 보류와 메모를 유지합니다. INV-17로 바로잡으면 일치로 갱신합니다. 마지막 줄에서 최초 판정, 최신 판정과 메모 수를 확인합니다.
+`python3 examples/retry.py`에서 조회 순번 4의 마지막 두 응답을 비교합니다. 전표 합계는 둘 다 100개입니다. 입고 페이지에 INV-18이 적혀 있으면 기존 보류와 메모를 유지합니다. INV-17로 바로잡으면 일치로 갱신합니다. 마지막에는 저장 함수에 5번의 시간 초과 자료와 4번의 일치 판정을 함께 전달합니다. 저장을 거부한 뒤 4번 기록과 메모 한 건이 남는지 확인합니다.
 
 `python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.

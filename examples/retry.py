@@ -1,4 +1,4 @@
-"""Replay one invoice out of order in a disposable copy using the real CLI."""
+"""Replay one invoice with the CLI, then challenge the review API directly."""
 import json
 import shutil
 import sqlite3
@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from sandbox.examples import read
+from sandbox.review import SnapshotError, review
 
 
 def replay():
@@ -71,11 +72,32 @@ def replay():
             else:
                 proc.check_returncode()
                 print(proc.stdout, end="")
-        with closing(sqlite3.connect(work / ".sandbox/review.db")) as db:
-            (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
-        first, latest, notes = map(json.loads, row)
-        print("저장 기록 | 검토 1건 · 최초", first["result"]["decision"],
-              "· 최신", latest["result"]["decision"], "· 메모", len(notes), "건")
+        check_mixed_retry(work / ".sandbox/review.db")
+
+
+def stored_review(path):
+    with closing(sqlite3.connect(path)) as db:
+        (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
+        ((head,),) = db.execute("SELECT snapshot FROM snapshot_heads").fetchall()
+    return tuple(map(json.loads, (*row, head)))
+
+
+def check_mixed_retry(path):
+    before = stored_review(path)
+    first, latest, notes, head = before
+    interrupted = dict(first["input"], snapshot_seq=5)
+    print("저장 함수 시험 | 조회 5번 시간 초과 · 조회 4번 일치 판정 전달")
+    try:
+        review(path, interrupted, latest["result"])
+    except SnapshotError as error:
+        print("저장 거부 |", error)
+    else:
+        raise RuntimeError("An earlier result was accepted with a new input")
+    if stored_review(path) != before:
+        raise RuntimeError("A rejected result changed the stored evidence or sequence")
+    print("저장 유지 | 순번", head["snapshot_seq"])
+    print("저장 기록 | 검토 1건 · 최초", first["result"]["decision"],
+          "· 최신", latest["result"]["decision"], "· 메모", len(notes), "건")
 
 
 if __name__ == "__main__":

@@ -113,6 +113,35 @@ class Review(unittest.TestCase):
             review(self.db, self.first, result)
         self.assertFalse(self.db.exists())
 
+    def test_same_case_cannot_mix_a_new_timeout_with_an_old_result(self):
+        initial = self.save(dict(self.first, snapshot_seq=1), "전표 문의")
+        full = dict(self.first, snapshot_seq=2, receipts=[dict(id="G", qty=100)])
+        self.save(full)
+        partial = dict(self.first, snapshot_seq=3, complete=False, source_error="timeout")
+        with closing(sqlite3.connect(self.db)) as db:
+            before = list(db.iterdump())
+            for previous, note in ((full, None), (self.first, "잘못된 메모")):
+                with self.assertRaisesRegex(SnapshotError, "현재 조회 자료"):
+                    review(self.db, partial, run(previous)["result"], note)
+                self.assertEqual(list(db.iterdump()), before)
+            state = self.save(partial, "다시 조회")
+            latest, = db.execute("SELECT latest FROM reviews").fetchone()
+        self.assertEqual(json.loads(latest)["result"], run(partial)["result"])
+        self.assertEqual(state["first"], initial["first"])
+        self.assertEqual(state["notes"][-1], dict(action="입고 내역 재조회", memo="다시 조회"))
+
+    def test_review_checks_evidence_and_action_even_when_decision_agrees(self):
+        case = dict(self.first, receipts=[dict(id="R", text="80개 검수 완료")])
+        result = run(case)["result"]
+        for change in (dict(received=80.0), dict(duplicates=False), dict(evidence_ids=["old"]),
+                       dict(reasons=[]), dict(action="입고 내역 재조회")):
+            with self.subTest(change=change), self.assertRaises(SnapshotError):
+                review(self.db, case, dict(result, **change), "전표 문의")
+        self.assertFalse(self.db.exists())
+        state = review(self.db, case, dict(reversed(list(result.items()))), "전표 문의")
+        self.assertEqual(state["first"]["result"], result)
+        self.assertEqual(state["notes"], [dict(action="추가 입고 전표 확인", memo="전표 문의")])
+
     def test_conflicting_legacy_identity_is_not_reassigned(self):
         case = dict(self.first, invoice="7", snapshot_seq=1)
         self.save(case, "기존 메모")
@@ -188,6 +217,8 @@ class Review(unittest.TestCase):
         self.assertIn("입고 페이지 청구번호 INV-17 · 전표 합계 100", output)
         self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 5)
         self.assertEqual(output.count("MATCHED → 대조 완료"), 1)
+        self.assertIn("저장 거부 | 현재 조회 자료와 판정이 일치하지 않습니다.", output)
+        self.assertIn("저장 유지 | 순번 4", output)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))
 
     def test_stale_success_cannot_replace_a_newer_shortfall(self):
