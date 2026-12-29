@@ -6,6 +6,7 @@ Wrong or unsupported totals / finalized cases: 1/7
 Wrong or missing observed subtotals / expected NEEDS_DATA: 1/6
 Unsafe or missing next actions / total: 1/12
 Missing or incorrect evidence / finalized cases: 1/7
+Missing or incorrect receipt IDs / unfinalized cases: 0/5
 Auto-matched / true matches: 4/4
 Routed to review / total: 8/12
 STOP expansion

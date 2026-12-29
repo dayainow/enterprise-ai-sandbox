@@ -169,7 +169,11 @@ The normalizer works on a copy so that the source stays intact. For each finaliz
 
 ### What if the numbers are right but the evidence disappears?
 
-Run `python3 -m tests.simulate_evidence_error`. This [simulation](evidence/evidence-error.txt) drops the quoted phrases after extraction. The three affected cases retain the correct totals and decisions, but the evaluator flags **3/9 finalized cases** and exits with status 1. The [ordinary run](evidence/results.txt) flags 0/9. The evaluator also checks receipt IDs across the source, normalized rows and decision. For the single-note fixtures it checks the extracted fields against the reviewed label and verifies the quote against the original note.
+Run `python3 -m tests.simulate_evidence_error`. The [simulation](evidence/evidence-error.txt) removes G1 from S4's result. The buyer still sees 80 units and a retry instruction, but cannot tell which receipt was already seen. It also drops three quotes from finalized cases. All decisions and subtotals remain correct.
+
+The evaluator flags missing IDs in **1/11 unfinalized cases** and missing quotes in **3/9 finalized cases**. It exits with status 1. The [ordinary run](evidence/results.txt) reports 0/11 and 0/9. Run `python3 -m unittest tests.test_evidence_guard -v` to verify that losing G1 alone stops expansion.
+
+An unfinalized result requests more data and leaves both the received quantity and gap unknown. Even when the extractor abstains, the receipt IDs must agree across the source, normalized rows and result. The evaluator also checks any labeled disputed, ambiguous or unlinked IDs. For finalized text cases it checks the extracted fields against the reviewed label and verifies the quote against the original note.
 
 A case can fail both the quantity and evidence checks. The stop decision counts it once. A missing quote on a case left unresolved still appears in the coverage report.
 

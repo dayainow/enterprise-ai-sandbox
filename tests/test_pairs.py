@@ -45,6 +45,13 @@ class PairedNotes(unittest.TestCase):
                 self.assertIsNone(record["result"]["received"])
                 self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
 
+    def test_lost_normalized_plan_id_invalidates_the_pair(self):
+        records, _, _ = evaluate(pairs=True)
+        pair = [r for r in records if r["source"]["pair"] == "A"]
+        plan = next(r for r in pair if r["result"]["decision"] == "NEEDS_DATA")
+        plan["normalized"]["receipts"] = []
+        self.assertIn("0/1 pairs", pair_report(pair, self.gold, self.spans)[0])
+
     def test_missing_half_or_two_plans_invalidates_pair(self):
         records, _, _ = evaluate(pairs=True)
         with self.assertRaises(ValueError):

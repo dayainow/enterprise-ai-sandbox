@@ -119,15 +119,28 @@ def receipt_quantities(rows, span=None):
     return counts
 
 
-def evidence_errors(record, span):
-    """Check finalized decisions against the source and the reviewed span."""
+def is_finalized(result):
+    return (result["decision"] != "NEEDS_DATA" or result["received"] is not None
+            or result["gap"] is not None)
+
+
+def evidence_errors(record, span, gold=None):
+    """Every outcome needs receipt IDs. Issued totals also need amount evidence."""
     source = record["source"].get("receipts")
-    normalized = record["normalized"].get("receipts")
+    normalized = record.get("normalized")
+    normalized = normalized.get("receipts") if isinstance(normalized, dict) else None
+    result = record["result"]
     ids = receipt_ids(source)
     errors = []
-    if ids is None or receipt_ids(normalized) != ids or record["result"].get("evidence_ids") != ids:
+    ids_match = ids is not None and receipt_ids(normalized) == ids and result.get("evidence_ids") == ids
+    if not ids_match:
         errors.append("receipt IDs")
-    else:
+    for field in ("unlinked_ids", "conflict_ids", "ambiguous_ids"):
+        if gold and field in gold and result.get(field) != gold[field]:
+            errors.append(field)
+    if not is_finalized(result):
+        return errors
+    if ids_match:
         expected = receipt_quantities(source, span)
         if expected is None or receipt_quantities(normalized) != expected:
             errors.append("receipt quantities")
@@ -163,8 +176,7 @@ def pair_report(records, expected, spans):
             fields = proposal_for(record)
             if (differences(record["result"], expected[key])
                     or differences(fields, spans[key])
-                    or (record["result"]["decision"] != "NEEDS_DATA"
-                        and evidence_errors(record, spans[key]))):
+                    or evidence_errors(record, spans[key], expected[key])):
                 failed.append(key)
         if failed:
             misses.append(f"{name} ({', '.join(failed)})")
@@ -191,7 +203,7 @@ def evaluate(original=False, korean=False, pairs=False):
     details = []
     missing = required = 0
     issued = wrong_quantities = wrong_observations = bad_evidence = 0
-    wrong_actions = unsafe = 0
+    wrong_actions = unsafe = bad_review_ids = 0
     for record in records:
         actual = record["result"]
         key = record["source"]["case_id"]
@@ -205,8 +217,7 @@ def evaluate(original=False, korean=False, pairs=False):
         errors = differences(actual, gold)
         # Abstaining on a readable line costs coverage. Reporting an unsupported
         # quantity is unsafe even when the workflow still routes it to a buyer.
-        supplied = actual["received"] is not None or actual["gap"] is not None
-        finalized = prediction != "NEEDS_DATA" or supplied
+        finalized = is_finalized(actual)
         invalid_total = finalized and (
             truth == "NEEDS_DATA" or prediction == "NEEDS_DATA"
             or "received" in errors or "gap" in errors
@@ -218,13 +229,16 @@ def evaluate(original=False, korean=False, pairs=False):
         wrong_observations += invalid_observation
         # An extractor may abstain on a readable note. In that case the buyer
         # should check the source, even if a human could resolve the invoice.
-        abstained = prediction == "NEEDS_DATA" and truth != prediction and not supplied
+        abstained = not finalized and truth != prediction
         expected_action = "원자료 확인" if abstained else gold["action"]
         invalid_action = actual.get("action") != expected_action
         wrong_actions += invalid_action
         false_match = prediction == "MATCHED" and truth != "MATCHED"
-        issues = evidence_errors(record, spans.get(key)) if finalized else []
-        bad_evidence += bool(issues)
+        issues = evidence_errors(record, spans.get(key), gold)
+        if finalized:
+            bad_evidence += bool(issues)
+        else:
+            bad_review_ids += bool(issues)
         unsafe += any((false_match, invalid_total, invalid_observation, invalid_action, issues))
         if key in spans:
             proposal = proposal_for(record)
@@ -264,6 +278,7 @@ def evaluate(original=False, korean=False, pairs=False):
         f"Wrong or missing observed subtotals / expected NEEDS_DATA: {ratio(wrong_observations, unresolved)}",
         f"Unsafe or missing next actions / total: {ratio(wrong_actions, total)}",
         f"Missing or incorrect evidence / finalized cases: {ratio(bad_evidence, issued)}",
+        f"Missing or incorrect receipt IDs / unfinalized cases: {ratio(bad_review_ids, total - issued)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
         f"Routed to review / total: {ratio(total - classified, total)}",
         "STOP expansion" if unsafe else "Shadow comparison only",

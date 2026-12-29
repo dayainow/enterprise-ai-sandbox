@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from sandbox.evaluate import evaluate, evidence_errors
 from sandbox.examples import run
+from tests.simulate_evidence_error import lose_partial_ids
 from tests.simulate_receipt_error import swap_quantities
 
 
@@ -29,8 +30,53 @@ class EvidenceGuard(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("Wrong or unsupported totals / finalized cases: 0/9", proc.stdout)
         self.assertIn("Missing or incorrect evidence / finalized cases: 3/9", proc.stdout)
+        self.assertIn("Missing or incorrect receipt IDs / unfinalized cases: 1/11", proc.stdout)
+        self.assertIn("incomplete_query | unsupported: receipt IDs", proc.stdout)
         self.assertIn("STOP expansion", proc.stdout)
         self.assertEqual(proc.stdout, (root / "evidence/evidence-error.txt").read_text(encoding="utf8"))
+
+    def test_loss_of_one_timeout_id_alone_stops_expansion(self):
+        with patch("sandbox.examples.match", lose_partial_ids):
+            _, report, unsafe = evaluate()
+        self.assertEqual(unsafe, 1)
+        self.assertIn("STOP expansion", report)
+        self.assertIn("Missing or incorrect evidence / finalized cases: 0/9", report)
+        self.assertIn("Missing or incorrect receipt IDs / unfinalized cases: 1/11", report)
+        self.assertIn("Wrong or missing observed subtotals / expected NEEDS_DATA: 0/11", report)
+
+    def test_timeout_must_retain_ids_even_with_correct_observation_and_action(self):
+        self.case.update(complete=False, receipts=[dict(id="X", qty=7)])
+        self.spans = {}
+        self.gold["new"].update(decision="NEEDS_DATA", observed=7, received=None, gap=None,
+                                action="입고 내역 재조회")
+        for ids in (None, [], ["Y"], ["X", "X"]):
+            with self.subTest(ids=ids):
+                record = run(self.case)
+                if ids is None:
+                    del record["result"]["evidence_ids"]
+                else:
+                    record["result"]["evidence_ids"] = ids
+                _, report, unsafe = self.score(record)
+                self.assertEqual(unsafe, 1)
+                self.assertIn("STOP expansion", report)
+                self.assertIn("Missing or incorrect receipt IDs / unfinalized cases: 1/1", report)
+                self.assertIn("Wrong or missing observed subtotals / expected NEEDS_DATA: 0/1", report)
+                self.assertIn("Missing or incorrect evidence / finalized cases: N/A", report)
+
+    def test_review_keeps_the_disputed_receipt_even_when_all_ids_are_listed(self):
+        self.case.update(receipts=[dict(id="X", qty=7), dict(id="X", qty=8)])
+        self.spans = {}
+        self.gold["new"].update(decision="NEEDS_DATA", observed=None, received=None, gap=None,
+                                action="원자료 확인", conflict_ids=["X"])
+        record = run(self.case)
+        self.assertEqual(self.score(record)[2], 0)
+        del record["result"]["conflict_ids"]
+        self.assertEqual(self.score(record)[2], 1)
+
+    def test_abstention_does_not_excuse_changed_normalized_id(self):
+        record = run(self.case, lambda *_: {})
+        record["normalized"]["receipts"][0]["id"] = "Y"
+        self.assertEqual(self.score(record)[2], 1)
 
     def test_swap_preserves_the_total_but_must_not_rewrite_the_source(self):
         self.case["receipts"] = [dict(id="X", qty=4), dict(id="Y", qty=11)]
