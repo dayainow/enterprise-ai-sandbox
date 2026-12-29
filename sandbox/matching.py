@@ -67,6 +67,7 @@ def match(case):
         rows = []
     by_id, ids, duplicates = {}, set(), 0
     unlinked = set()
+    unreadable = set()
     for row in rows:
         if not isinstance(row, dict) or not identifier(row.get("id")):
             errors.append("invalid_receipt")
@@ -79,18 +80,20 @@ def match(case):
             errors.append("receipt_link")
             continue
         if not quantity(qty):
+            unreadable.add(key)
             errors.append("invalid_quantity")
             continue
         values = by_id.setdefault(key, set())
         if qty in values:
             duplicates += 1
         values.add(qty)
-    if any(len(values) > 1 for values in by_id.values()):
+    # An unresolved copy may cancel or correct the readable one. Do not pick
+    # a winner by row order, or assume that the disputed receipt is zero.
+    conflicts = {key for key, values in by_id.items() if len(values) > 1 or key in unreadable}
+    if conflicts:
         errors.append("conflict")
-    # An unreadable receipt supplies no quantity. Keep an explicit zero, a
-    # readable subtotal, or zero for a successful empty query.
-    # A conflicting copy disqualifies the entire receipt ID, in either order.
-    known = [next(iter(v)) for key, v in by_id.items() if len(v) == 1 and key not in unlinked]
+    excluded = conflicts | unlinked
+    known = [next(iter(v)) for key, v in by_id.items() if key not in excluded]
     observed = sum(known) if known or not errors else None
     if "document_link" in errors:
         # An unlinked page supplies evidence IDs but no subtotal for this invoice.
@@ -124,4 +127,6 @@ def match(case):
                   reasons=sorted(set(errors)), action=action)
     if unlinked:
         result["unlinked_ids"] = sorted(unlinked)
+    if conflicts:
+        result["conflict_ids"] = sorted(conflicts)
     return result

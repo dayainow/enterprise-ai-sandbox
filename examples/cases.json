@@ -16,5 +16,6 @@
   {"case_id":"T3","ordered":37,"billed":37,"complete":true,"receipts":[{"id":"K3","text":"37개 입고 완료"}]},
   {"case_id":"T4","ordered":20,"billed":20,"complete":true,"receipts":[{"id":"K4","text":"20개 입고 완료 취소"}]},
   {"case_id":"T5","ordered":20,"billed":20,"complete":true,"receipts":[{"id":"K5","text":"20개 입고 완료 예정"}]},
-  {"case_id":"T6","ordered":30,"billed":30,"complete":true,"receipts":[{"id":"K6","text":"창고에서 30개를 모두 받았습니다."}]}
+  {"case_id":"T6","ordered":30,"billed":30,"complete":true,"receipts":[{"id":"K6","text":"창고에서 30개를 모두 받았습니다."}]},
+  {"case_id":"T7","ordered":100,"billed":100,"complete":true,"receipts":[{"id":"G1","qty":80},{"id":"G2","qty":20},{"id":"G2","text":"20개 입고 완료 취소"}]}
 ]

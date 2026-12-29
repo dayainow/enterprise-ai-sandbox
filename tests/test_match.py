@@ -92,7 +92,37 @@ class Matching(unittest.TestCase):
     def test_conflict_overrides_exact_total(self):
         for value in (4, 15):
             rows = self.source["receipts"] + [dict(id="A9", qty=value)]
-            self.assert_unknown(match(dict(self.source, receipts=rows)))
+            result = match(dict(self.source, receipts=rows))
+            self.assert_unknown(result)
+            self.assertEqual(result["conflict_ids"], ["A9"])
+
+    def test_unresolved_copy_excludes_its_id_in_any_order(self):
+        for copy in (dict(text="4개 입고 완료 취소"), dict(text="수량 정정 중"),
+                     dict(qty=None), dict(qty=True), {}):
+            rows = [dict(id="X", qty=9), dict(id="Y", qty=4), dict(id="Y", **copy)]
+            for order in itertools.permutations(rows):
+                with self.subTest(rows=order):
+                    result = run(dict(self.source, receipts=list(order)))["result"]
+                    self.assert_unknown(result)
+                    self.assertEqual(result["observed"], 9)
+                    self.assertEqual(result["conflict_ids"], ["Y"])
+                    self.assertEqual(result["evidence_ids"], ["X", "Y"])
+                    self.assertEqual(result["action"], "원자료 확인")
+
+    def test_disputed_receipt_alone_is_unknown_and_other_zero_survives_timeout(self):
+        rows = [dict(id="R", qty=13), dict(id="R", text="13개 입고 완료 취소")]
+        for extra, expected in (([], None), ([dict(id="Z", qty=0)], 0)):
+            result = run(dict(self.source, receipts=rows + extra, complete=False))["result"]
+            self.assert_unknown(result)
+            self.assertEqual(result["observed"], expected)
+            self.assertEqual(result["action"], "입고 내역 재조회")
+
+    def test_confirmed_text_copy_is_still_deduplicated(self):
+        rows = [dict(id="R", qty=13), dict(id="R", text="13개 입고 완료")]
+        result = run(dict(self.source, receipts=rows))["result"]
+        self.assertEqual((result["decision"], result["received"], result["duplicates"]),
+                         ("MATCHED", 13, 1))
+        self.assertNotIn("conflict_ids", result)
 
     def test_wrong_document_link(self):
         docs = [read("s1/" + name + ".json") for name in ("order", "invoice", "receipts")]

@@ -1,22 +1,22 @@
 Synthetic fixtures | Korean extended rules | no model run
-Manual baseline: 0/19 auto, 19/19 review (time and accuracy unknown)
-False matches / non-matches: 0/15
+Manual baseline: 0/20 auto, 20/20 review (time and accuracy unknown)
+False matches / non-matches: 0/16
 Wrong or unsupported totals / finalized cases: 0/9
 Missing or incorrect evidence / finalized cases: 0/9
 Auto-matched / true matches: 4/4
-Routed to review / total: 15/19
+Routed to review / total: 16/20
 Shadow comparison only
 
 Expected \ actual      MATCHED        HOLD  NEEDS_DATA
 MATCHED                      4           0           0
 HOLD                         0           5           0
-NEEDS_DATA                   0           0          10
+NEEDS_DATA                   0           0          11
 
 Text field accuracy (includes correct abstentions)
-id: 6/6
-needs_review: 6/6
-qty: 6/6
-quote: 6/6
+id: 7/7
+needs_review: 7/7
+qty: 7/7
+quote: 7/7
 Missing required quotes: 0/3
 
 ID  Expected    Actual      Reason
@@ -39,3 +39,4 @@ T3  MATCHED     MATCHED     equal_quantities
 T4  NEEDS_DATA  NEEDS_DATA  invalid_quantity
 T5  NEEDS_DATA  NEEDS_DATA  invalid_quantity
 T6  MATCHED     MATCHED     equal_quantities
+T7  NEEDS_DATA  NEEDS_DATA  conflict,invalid_quantity

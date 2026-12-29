@@ -17,5 +17,6 @@
   "T3":{"decision":"MATCHED","received":37,"gap":0,"evidence_ids":["K3"]},
   "T4":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["K4"]},
   "T5":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["K5"]},
-  "T6":{"decision":"MATCHED","received":30,"gap":0,"evidence_ids":["K6"]}
+  "T6":{"decision":"MATCHED","received":30,"gap":0,"evidence_ids":["K6"]},
+  "T7":{"decision":"NEEDS_DATA","observed":80,"received":null,"gap":null,"evidence_ids":["G1","G2"],"conflict_ids":["G2"],"action":"원자료 확인"}
 }

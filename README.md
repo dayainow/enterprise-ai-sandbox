@@ -31,6 +31,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
 | `python3 -m sandbox S7 --json` | Find which receipt belongs to a different item and why the total is unknown. |
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
+| `python3 -m sandbox T7 --json` | Compare the 20-unit G2 entry with its cancellation note and check the remaining subtotal. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
 | `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). A false match, an unsupported total or missing evidence on a finalized case exits with status 1. |
 | `python3 -m sandbox.evaluate --korean` | Reproduce the [separate 12-note evaluation](evidence/korean.txt) with the same rules. |
@@ -65,19 +66,23 @@ The [extractor](sandbox/extraction.py) receives only a receipt ID and text. It p
 
 **Query reliability.** S5 and S6 carry both `complete=true` and a timeout. The [previous matcher](evidence/before-source-error.txt) incorrectly matched S5 and reported a shortage for S6. The [current matcher](evidence/results.txt) requests a retry for both. It preserves the observed quantity and leaves the confirmed total and gap null. Only an absent, null or empty-string `source_error` clears this check. A silently missing page can still go undetected.
 
-**Receipt identity.** S7 has 80 units of A and 20 of B. The [previous matcher](evidence/before-receipt-link.txt) accepted all 100 as A. The [new trace](evidence/trace.jsonl) retains both receipt IDs, marks G2 as unlinked and shows 80 observed. A buyer must check G2 before confirming a shortage or a match. This change reduced false matches from 1/15 to 0/15 on the same fixtures.
+**Receipt identity.** S7 has 80 units of A and 20 of B. The [previous matcher](evidence/before-receipt-link.txt) accepted all 100 as A. The [new trace](evidence/trace.jsonl) retains both receipt IDs, marks G2 as unlinked and shows 80 observed. A buyer must check G2 before confirming a shortage or a match. On the original 19 cases, this change reduced false matches from 1/15 to 0/15.
 
 Rows inherit the page identity when they omit identifiers. Any explicit `po`, `item` or `invoice` must agree with the document, including on Korean notes. If a copy disagrees, the entire receipt ID is excluded from the subtotal. Missing item tags on a mislabeled page can still hide a mix-up.
+
+**A receipt and its cancellation.** T7 adds a twentieth case. The [old subtotal](evidence/before-cancellation.json) showed 100 despite a cancellation note for G2. The [current trace](evidence/trace.jsonl) lists G2 in `conflict_ids` and shows 80 from G1. Both versions returned NEEDS_DATA. A decision label alone would miss the misleading subtotal.
+
+A receipt with conflicting quantities or an unreadable copy contributes nothing to the subtotal. If no independent quantity remains, `observed` is null. The buyer must verify which version applies. Identical confirmed copies still count once.
 
 **Korean extraction.** Both patterns below use the current query and receipt checks.
 
 | Method | False matches / exceptions | Auto-matched / normal | Reviews / total |
 | --- | ---: | ---: | ---: |
-| Manual review | No automatic decisions | 0/4 | 19/19 |
-| Initial pattern | 0/15 | 3/4 | 16/19 |
-| Extended rules | 0/15 | 4/4 | 15/19 |
+| Manual review | No automatic decisions | 0/4 | 20/20 |
+| Initial pattern | 0/16 | 3/4 | 17/20 |
+| Extended rules | 0/16 | 4/4 | 16/20 |
 
-The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 19-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
+The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 20-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
 
 ### What did the rules miss?
 
@@ -135,7 +140,7 @@ Before extraction, the evaluator now checks decision labels, signed gaps, receip
 
 ## 한국어 빠른 시작
 
-`python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다. `python3 -m sandbox S7 --json`에서는 품목 B의 전표 G2를 따로 표시합니다. 품목 A는 80개만 관측됐고 부족 여부는 미정입니다.
+`python3 -m sandbox demo`로 네 사례를 봅니다. S1은 창고에 추가 전표를 요청하고 S4는 조회부터 다시 합니다. S2는 전표 두 장이 합계 100개로 일치합니다. T1은 금요일 예정분을 제외합니다. `python3 -m sandbox S7 --json`에서는 품목 B의 전표 G2를 따로 표시합니다. 품목 A는 80개만 관측됐고 부족 여부는 미정입니다. `python3 -m sandbox T7 --json`에서도 80개가 보입니다. 이번에는 G2에 입고와 취소가 함께 기록돼 원자료를 확인해야 합니다.
 
 `python3 -m sandbox S1 --note "창고에 전표 요청"`을 실행한 뒤 `python3 -m sandbox S1`으로 메모를 확인합니다.
 
