@@ -1,0 +1,8 @@
+{
+  "T1":{"id":"K1","qty":80,"quote":"80개 검수 완료","needs_review":false},
+  "T2":{"id":"K2","qty":null,"quote":null,"needs_review":true},
+  "T3":{"id":"K3","qty":37,"quote":"37개 입고 완료","needs_review":false},
+  "T4":{"id":"K4","qty":null,"quote":null,"needs_review":true},
+  "T5":{"id":"K5","qty":null,"quote":null,"needs_review":true},
+  "T6":{"id":"K6","qty":30,"quote":"30개를 모두 받았습니다","needs_review":false}
+}

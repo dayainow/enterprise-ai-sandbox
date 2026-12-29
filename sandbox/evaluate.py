@@ -1,0 +1,80 @@
+"""Offline, reproducible evaluation. Only this module and tests read the labels."""
+import argparse
+import json
+from collections import Counter
+
+from .examples import cases, read, run
+
+LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
+
+
+def ratio(n, d):
+    return f"{n}/{d}" if d else "N/A"
+
+
+def evaluate():
+    records = [run(case) for case in cases()]
+    expected, spans = read("expected.json"), read("extractions.json")
+    keys = [record["result"]["case_id"] for record in records]
+    if len(set(keys)) != len(keys) or set(keys) != set(expected):
+        raise ValueError("Duplicate case or incomplete decision labels")
+    if {r["source"]["case_id"] for r in records if r["extracted"]} != set(spans):
+        raise ValueError("Incomplete text labels")
+    matrix, fields = Counter(), Counter()
+    details = []
+    missing = required = 0
+    for record in records:
+        actual = record["result"]
+        key = actual["case_id"]
+        gold = expected[key]
+        truth, prediction = gold["decision"], actual["decision"]
+        if truth not in LABELS or prediction not in LABELS:
+            raise ValueError("Invalid decision")
+        matrix[truth, prediction] += 1
+        differences = [k for k, v in gold.items()
+                       if type(actual[k]) is not type(v) or actual[k] != v]
+        if key in spans:
+            (proposal,) = record["extracted"]
+            for field, correct in spans[key].items():
+                fields[field] += type(proposal[field]) is type(correct) and proposal[field] == correct
+            if spans[key]["quote"]:
+                required += 1
+                missing += not proposal["quote"]
+        reasons = ",".join(actual["reasons"]) or "equal_quantities"
+        details.append(f"{key:3} {truth:11} {prediction:11} {reasons}" +
+                       (" | differs: " + ", ".join(differences) if differences else ""))
+    normal = sum(matrix["MATCHED", col] for col in LABELS)
+    classified = sum(matrix[row, "MATCHED"] for row in LABELS)
+    correct = matrix["MATCHED", "MATCHED"]
+    false_matches = classified - correct
+    total = len(records)
+    lines = [
+        "Synthetic fixtures | Korean pattern baseline | no model run",
+        f"Manual baseline: 0/{total} auto, {total}/{total} review (time and accuracy unknown)",
+        f"False matches / non-matches: {ratio(false_matches, total - normal)}",
+        f"Auto-matched / true matches: {ratio(correct, normal)}",
+        f"Routed to review / total: {ratio(total - classified, total)}",
+        "STOP expansion" if false_matches else "Shadow comparison only",
+        "", "Expected \\ actual " + "".join(f"{k:>12}" for k in LABELS),
+    ]
+    for row in LABELS:
+        lines.append(f"{row:18}" + "".join(f"{matrix[row, col]:12}" for col in LABELS))
+    lines += ["", "Text field accuracy (includes correct abstentions)"]
+    lines.extend(f"{key}: {ratio(n, len(spans))}" for key, n in sorted(fields.items()))
+    lines += [f"Missing required quotes: {ratio(missing, required)}",
+              "", "ID  Expected    Actual      Reason", *details]
+    return records, "\n".join(lines), false_matches
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--trace", action="store_true", help="JSON Lines, one per input")
+    args = parser.parse_args()
+    records, report, unsafe = evaluate()
+    if args.trace:
+        for record in records:
+            print(json.dumps(record, ensure_ascii=False, sort_keys=True))
+    else:
+        print(report)
+    if unsafe:
+        raise SystemExit(1)

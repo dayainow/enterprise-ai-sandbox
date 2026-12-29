@@ -1,29 +1,59 @@
 import argparse
 import json
-from pathlib import Path
 
-from .matching import connect, match
+from .examples import cases, run
 from .review import review
 
-EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
-
-def s1():
-    return connect(*(json.loads((EXAMPLES / "s1" / (name + ".json")).read_text(encoding="utf8"))
-                     for name in ("order", "invoice", "receipts")))
+def show(record):
+    case, result = record["source"], record["result"]
+    print("{case_id} | {po} · {invoice} · {item} | 발주 {ordered} · 청구 {billed}".format(
+        **{"ordered": None, "billed": None, **case}))
+    ids = ", ".join(result["evidence_ids"]) or "—"
+    gap = result["gap"]
+    if gap is None:
+        detail = f"관측 {result['observed']} · 확정 입고 및 차이 미정"
+    else:
+        difference = "차이 0" if gap == 0 else f"{abs(gap)}개 " + ("부족" if gap > 0 else "초과")
+        detail = f"입고 {result['received']} · {difference}"
+    print(f"{ids} | {detail} | {result['decision']} → {result['action']}")
+    if result["reasons"]:
+        print("근거 |", ", ".join(result["reasons"]), case.get("source_error", "") or "·",
+              "중복 제외", result["duplicates"])
+    for fields in record["extracted"]:
+        print("원문 |", fields["quote"] or "수량 확인 필요")
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--note", help="추가 입고 전표 확인을 선택하고 메모 기록")
+    parser = argparse.ArgumentParser(description="합성 발주·입고·청구 대조")
+    parser.add_argument("scenario", nargs="?", default="S1", help="사례 ID 또는 demo")
+    parser.add_argument("--note", help="표시된 다음 행동을 선택하고 메모 기록")
     parser.add_argument("--db", default=".sandbox/review.db")
+    parser.add_argument("--json", action="store_true", help="저장 없이 근거 확인")
     args = parser.parse_args()
-    case = s1()
-    result = match(case)
-    state = review(args.db, case, result, args.note)
-    print("S1 | {po} · {invoice} · {item} | 발주 {ordered} · 청구 {billed}".format(**case))
-    print("G1 | 입고 {received} · {gap}개 부족 | {decision} → {action}".format(**result))
-    print("검토함 |", state["status"], state["notes"])
+    if args.note is not None and (args.json or args.scenario == "demo" or not args.note.strip()):
+        parser.error("개별 검토 건에만 빈칸이 아닌 메모를 남길 수 있습니다.")
+    catalog = {case["case_id"]: case for case in cases()}
+    demo = args.scenario == "demo"
+    for key in (["S1", "S4", "S2", "T1"] if demo else [args.scenario]):
+        if key not in catalog:
+            parser.error("알 수 없는 사례")
+        record = run(catalog[key])
+        if args.json:
+            print(json.dumps(record, ensure_ascii=False, sort_keys=True))
+            continue
+        show(record)
+        if demo:
+            print()
+        elif record["result"]["decision"] != "MATCHED":
+            state = review(args.db, catalog[key], record["result"], args.note)
+            print("검토함 |", state["status"], "· 메모", len(state["notes"]), "건")
+            for entry in state["notes"]:
+                print(entry["action"], "→", entry["memo"])
+            if state["first"]["result"] != record["result"]:
+                print("최초 판정 |", json.dumps(state["first"]["result"], ensure_ascii=False))
+        elif args.note:
+            parser.error("검토 대상이 아닙니다.")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,18 @@
+{
+  "S1":{"decision":"HOLD","received":80,"gap":20,"evidence_ids":["G1"]},
+  "S2":{"decision":"MATCHED","received":100,"gap":0,"evidence_ids":["G1","G2"]},
+  "S3":{"decision":"HOLD","received":80,"gap":20,"evidence_ids":["G1"],"duplicates":1},
+  "S4":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G1"],"observed":80},
+  "C1":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["G3"]},
+  "C2":{"decision":"HOLD","received":90,"gap":0,"evidence_ids":["G4"]},
+  "C3":{"decision":"HOLD","received":43,"gap":-1,"evidence_ids":["R7"]},
+  "C4":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["R8"]},
+  "C5":{"decision":"MATCHED","received":11,"gap":0,"evidence_ids":["B","Y"]},
+  "C6":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["Z"]},
+  "T1":{"decision":"HOLD","received":80,"gap":20,"evidence_ids":["K1"]},
+  "T2":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["K2"]},
+  "T3":{"decision":"MATCHED","received":37,"gap":0,"evidence_ids":["K3"]},
+  "T4":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["K4"]},
+  "T5":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["K5"]},
+  "T6":{"decision":"MATCHED","received":30,"gap":0,"evidence_ids":["K6"]}
+}
