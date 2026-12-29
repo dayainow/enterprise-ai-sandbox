@@ -69,6 +69,6 @@ class Reproduction(unittest.TestCase):
                 self.check_recording(name, command, 0)
 
     def test_intentional_failures(self):
-        for fault in ("quantity", "evidence", "observation", "action"):
+        for fault in ("quantity", "evidence", "observation", "action", "receipt"):
             with self.subTest(fault=fault):
                 self.check_recording(f"{fault}-error.txt", f"-m tests.simulate_{fault}_error", 1)

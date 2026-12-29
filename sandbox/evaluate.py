@@ -103,13 +103,34 @@ def validate_labels(inputs, expected, spans):
             raise ValueError(f"Conflicting receipt and extraction labels for {key}")
 
 
+def receipt_quantities(rows, span=None):
+    """Count (ID, quantity) pairs before deduplication, ignoring row order."""
+    counts = Counter()
+    for row in rows:
+        qty = row.get("qty")
+        if "text" in row and span is not None:
+            # Use the independently reviewed count, never the extractor's guess.
+            if "qty" in row and (not quantity(qty) or qty != span["qty"]):
+                return None
+            qty = span["qty"]
+        if not quantity(qty):
+            return None
+        counts[row["id"], qty] += 1
+    return counts
+
+
 def evidence_errors(record, span):
     """Check finalized decisions against the source and the reviewed span."""
-    ids = receipt_ids(record["source"].get("receipts"))
-    normalized = receipt_ids(record["normalized"].get("receipts"))
+    source = record["source"].get("receipts")
+    normalized = record["normalized"].get("receipts")
+    ids = receipt_ids(source)
     errors = []
-    if ids is None or normalized != ids or record["result"].get("evidence_ids") != ids:
+    if ids is None or receipt_ids(normalized) != ids or record["result"].get("evidence_ids") != ids:
         errors.append("receipt IDs")
+    else:
+        expected = receipt_quantities(source, span)
+        if expected is None or receipt_quantities(normalized) != expected:
+            errors.append("receipt quantities")
     if span is not None:
         proposal = proposal_for(record)
         quote = proposal.get("quote")

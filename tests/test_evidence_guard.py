@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from sandbox.evaluate import evaluate, evidence_errors
 from sandbox.examples import run
+from tests.simulate_receipt_error import swap_quantities
 
 
 class EvidenceGuard(unittest.TestCase):
@@ -30,6 +31,44 @@ class EvidenceGuard(unittest.TestCase):
         self.assertIn("Missing or incorrect evidence / finalized cases: 3/9", proc.stdout)
         self.assertIn("STOP expansion", proc.stdout)
         self.assertEqual(proc.stdout, (root / "evidence/evidence-error.txt").read_text(encoding="utf8"))
+
+    def test_swap_preserves_the_total_but_must_not_rewrite_the_source(self):
+        self.case["receipts"] = [dict(id="X", qty=4), dict(id="Y", qty=11)]
+        self.spans = {}
+        self.gold["new"]["evidence_ids"] = ["X", "Y"]
+        with patch("sandbox.examples.normalize", swap_quantities):
+            record = run(self.case)
+        self.assertEqual(record["result"]["decision"], "MATCHED")
+        self.assertEqual(record["result"]["received"], 15)
+        self.assertEqual(record["normalized"]["receipts"][0]["qty"], 11)
+        self.assertEqual(record["source"]["receipts"][0]["qty"], 4)
+        _, report, unsafe = self.score(record)
+        self.assertEqual(unsafe, 1)
+        self.assertIn("unsupported: receipt quantities", report)
+        self.assertIn("STOP expansion", report)
+
+    def test_receipt_order_is_irrelevant_but_duplicate_evidence_must_survive(self):
+        self.case["receipts"] = [dict(id="X", qty=6), dict(id="X", qty=6), dict(id="Y", qty=9)]
+        self.spans = {}
+        self.gold["new"]["evidence_ids"] = ["X", "Y"]
+        record = run(self.case)
+        rows = record["normalized"]["receipts"]
+        rows.reverse()
+        self.assertEqual(self.score(record)[2], 0)
+        rows.pop()
+        self.assertEqual(self.score(record)[2], 1)
+
+    def test_mixed_receipts_check_the_reviewed_quantity_and_integer_type(self):
+        self.case["receipts"].append(dict(id="Y", qty=1))
+        self.case.update(billed=16, ordered=16)
+        self.gold["new"].update(received=16, evidence_ids=["X", "Y"])
+        self.assertEqual(self.score(run(self.case))[2], 0)
+        for first, second in ((1, 15), (15, True), (15.0, 1), (15, None), ([], 1)):
+            with self.subTest(first=first, second=second):
+                record = run(self.case)
+                x, y = record["normalized"]["receipts"]
+                x["qty"], y["qty"] = first, second
+                self.assertEqual(self.score(record)[2], 1)
 
     def test_trace_must_identify_the_source_and_support_the_quantity(self):
         for change in (dict(id="Y"), dict(quote="15개"), dict(quote="15개 검수 완료"),

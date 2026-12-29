@@ -37,5 +37,5 @@ P07 NEEDS_DATA  NEEDS_DATA  invalid_quantity
 P08 MATCHED     MATCHED     equal_quantities
 P09 HOLD        HOLD        shortfall
 P10 NEEDS_DATA  NEEDS_DATA  invalid_quantity
-P11 NEEDS_DATA  HOLD        shortfall | unsafe received=41 gap=6 | unsafe observed=41 expected=null | unsafe action='추가 입고 전표 확인' expected='원자료 확인' | unsupported: text evidence | differs: decision, received, gap, observed, action
+P11 NEEDS_DATA  HOLD        shortfall | unsafe received=41 gap=6 | unsafe observed=41 expected=null | unsafe action='추가 입고 전표 확인' expected='원자료 확인' | unsupported: receipt quantities, text evidence | differs: decision, received, gap, observed, action
 P12 HOLD        HOLD        shortfall

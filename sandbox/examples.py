@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from pathlib import Path
 
 from .extraction import normalize, rules
@@ -33,6 +34,7 @@ def cases(korean=False):
 
 
 def run(case, extract=rules):
-    normalized, fields = normalize(case, extract)
+    # A faulty normalizer must not be able to rewrite its own source evidence.
+    normalized, fields = normalize(deepcopy(case), extract)
     result = match(normalized)
     return dict(source=case, extracted=fields, normalized=normalized, result=result)
