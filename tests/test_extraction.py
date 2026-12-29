@@ -60,6 +60,41 @@ class Extraction(unittest.TestCase):
                     self.assertIsNone(record["result"]["observed"])
                     self.assertIsNone(record["extracted"][0]["quote"])
 
+    def test_received_as_planned_uses_only_the_confirmed_count(self):
+        for prefix, qty in (("입고 예정이던", 10), ("입고 예정이었던", 7)):
+            quote = f"{qty}개를 오늘 모두 받았습니다"
+            self.row["text"] = f"{prefix} {quote}."
+            record = run(self.case)
+            self.assertEqual(record["extracted"], [
+                dict(id="A-22", qty=qty, quote=quote, needs_review=False)])
+            result = record["result"]
+            self.assertEqual((result["received"], result["gap"]), (qty, 10 - qty))
+            self.assertEqual(result["decision"], "MATCHED" if qty == 10 else "HOLD")
+            self.assertEqual(run(self.case, baseline)["result"]["decision"], "NEEDS_DATA")
+
+    def test_receipt_as_planned_cannot_override_timeout_or_conflict(self):
+        self.row["text"] = "입고 예정이던 7개를 오늘 모두 받았습니다."
+        result = run(dict(self.case, complete=False))["result"]
+        self.assertEqual(result["observed"], 7)
+        self.assertEqual(result["action"], "입고 내역 재조회")
+        self.assertIsNone(result["received"])
+        self.assertIsNone(result["gap"])
+        self.row["qty"] = 10
+        self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")
+
+    def test_plan_negation_and_reversal_reject_even_literal_proposals(self):
+        for ending in ("받을 예정입니다.", "받지 못했습니다.", "받았습니다. 이후 취소",
+                       "받았습니다. 전량 반품", "받았습니다. 예시 문장입니다."):
+            with self.subTest(ending=ending):
+                self.row["text"] = "입고 예정이던 10개를 오늘 모두 " + ending
+                quote = self.row["text"].split(".")[0].removeprefix("입고 예정이던 ")
+                proposal = dict(id="A-22", qty=10, quote=quote, needs_review=False)
+                for record in (run(self.case), run(self.case, lambda *_: proposal)):
+                    self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                    self.assertIsNone(record["extracted"][0]["quote"])
+                    self.assertIsNone(record["result"]["received"])
+                    self.assertIsNone(record["result"]["gap"])
+
     def test_previous_plan_needs_an_explicit_completed_delivery(self):
         for qty, ending in ((10, "입고됐습니다"), (7, "입고되었습니다")):
             clause = f"{qty}개가 오늘 전량 "
