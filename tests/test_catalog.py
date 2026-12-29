@@ -88,3 +88,34 @@ class CatalogSelection(unittest.TestCase):
             self.assertNotIn("Traceback", proc.stderr)
             self.assertEqual(proc.stdout, "")
         self.assertEqual(self.cli("demo").stdout, (ROOT / "evidence/demo.txt").read_text(encoding="utf8"))
+
+    def test_duplicate_quantity_cannot_turn_a_shortfall_into_a_match(self):
+        self.assertEqual(self.cli("S1", "--note", "전표 확인").returncode, 0)
+        path = self.work / "examples/s1/receipts.json"
+        page = json.loads(path.read_text(encoding="utf8"))
+        del page["receipts"]
+        prefix = json.dumps(page)[:-1] + ',"receipts":['
+        for row in ('{"id":"G1","qty":80,"qty":100}', r'{"id":"G1","qty":100,"\u0071ty":80}'):
+            with self.subTest(row=row):
+                path.write_text(prefix + row + ']}', encoding="utf8")
+                for args in (("S1",), ("S1", "--json"), ("demo",)):
+                    proc = self.cli(*args)
+                    self.assertEqual(proc.returncode, 2, proc.stderr)
+                    self.assertIn('s1/receipts.json | JSON 필드 중복 "qty"', proc.stderr)
+                    self.assertEqual(proc.stdout, "")
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
+        self.assertEqual(row[0], row[1])
+        self.assertEqual(json.loads(row[1])["result"]["gap"], 20)
+        self.assertEqual([n["memo"] for n in json.loads(row[2])], ["전표 확인"])
+
+    def test_duplicate_label_prevents_scoring_even_when_last_value_is_valid(self):
+        path = self.work / "examples/expected.json"
+        path.write_text('{"S1":null,' + path.read_text(encoding="utf8")[1:], encoding="utf8")
+        for options in ((), ("--trace",)):
+            proc = self.cli(*options, module="sandbox.evaluate")
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn('expected.json | JSON 필드 중복 "S1"', proc.stderr)
+            self.assertEqual(proc.stdout, "")
+        s3 = json.loads(self.cli("S3", "--json").stdout)["result"]
+        self.assertEqual((s3["decision"], s3["received"], s3["duplicates"]), ("HOLD", 80, 1))

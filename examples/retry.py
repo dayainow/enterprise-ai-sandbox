@@ -9,36 +9,45 @@ from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from sandbox.examples import read
 
 
 def replay():
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".verify-") as tmp:
         work = Path(tmp)
         shutil.copytree(ROOT / "sandbox", work / "sandbox", ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(ROOT / "examples/s1", work / "examples/s1")
+        (work / "examples/s1").mkdir(parents=True)
         (work / "examples/cases.json").write_text("[]", encoding="utf8")
         (work / "examples/korean").mkdir()
         (work / "examples/korean/cases.json").write_text("[]", encoding="utf8")
         page = work / "examples/s1/receipts.json"
         invoice = work / "examples/s1/invoice.json"
         order = work / "examples/s1/order.json"
-        purchase = json.loads(order.read_text(encoding="utf8"))
-        document = json.loads(invoice.read_text(encoding="utf8"))
+        purchase = read("s1/order.json")
+        document = read("s1/invoice.json")
         unidentified = {k: v for k, v in document.items() if k != "invoice"}
-        initial = json.loads(page.read_text(encoding="utf8"))
+        initial = read("s1/receipts.json")
         initial["case_id"] = "RETRY"
         partial = dict(initial, snapshot_seq=1, complete=False, source_error="page 2 timeout")
         full = dict(initial, receipts=initial["receipts"] + [{"id": "G2", "qty": 20}])
+        conflicting = dict(full, snapshot_seq=4)
         attempts = [
             (partial, document, ["--note", "누락 페이지 재조회 요청"], None),
             (dict(initial, snapshot_seq=3), document, [], None),
             (dict(full, snapshot_seq=2), document, [], "오래된 결과"),
             (dict(full, snapshot_seq=4), unidentified, ["--note", "저장 금지"], "청구번호"),
             (dict(full, snapshot_seq=4, item="B"), dict(document, item="B"), [], "기존 청구"),
+            (conflicting, document, [], "JSON 필드 중복"),
             (dict(full, snapshot_seq=4), document, [], None),
         ]
         for snapshot, bill, options, rejection in attempts:
-            page.write_text(json.dumps(snapshot), encoding="utf8")
+            payload = json.dumps(snapshot)
+            if snapshot is conflicting:
+                # A dict alone cannot represent both completion flags.
+                payload = '{"complete":false,' + payload[1:]
+                print("입고 100개 관측 · 조회 완료 표시 false와 true 동시 수신")
+            page.write_text(payload, encoding="utf8")
             invoice.write_text(json.dumps(bill), encoding="utf8")
             order.write_text(json.dumps(dict(purchase, item=snapshot["item"])), encoding="utf8")
             seq = snapshot["snapshot_seq"]
@@ -66,4 +75,8 @@ def replay():
 
 
 if __name__ == "__main__":
-    replay()
+    try:
+        replay()
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)

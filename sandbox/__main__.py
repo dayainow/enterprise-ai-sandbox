@@ -79,7 +79,7 @@ def main():
     sequence = ["S1", "S4", "S2", "T1"] if demo else [args.scenario]
     try:
         catalog = catalog_for(chain(cases(), cases(korean=True)), sequence)
-    except SnapshotError as error:
+    except ValueError as error:
         parser.exit(2, f"{error}\n")
     for index, key in enumerate(sequence):
         record = run(catalog[key])

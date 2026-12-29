@@ -8,7 +8,16 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
 
 def read(name):
-    return json.loads((EXAMPLES / name).read_text(encoding="utf8"))
+    def unique_fields(pairs):
+        # Check each object before dict construction can hide a conflicting value.
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"{name} | JSON 필드 중복 {json.dumps(key)}. 원자료를 확인하세요.")
+            fields[key] = value
+        return fields
+
+    return json.loads((EXAMPLES / name).read_text(encoding="utf8"), object_pairs_hook=unique_fields)
 
 
 def cases(korean=False):

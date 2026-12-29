@@ -173,7 +173,8 @@ class Review(unittest.TestCase):
         self.assertIn("조회 순번 4 · 청구번호 누락", output)
         self.assertNotIn("저장 금지", output)
         self.assertIn("기존 청구와 발주번호 또는 품목이 일치하지 않습니다.", output)
-        self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 3)
+        self.assertIn('JSON 필드 중복 "complete"', output)
+        self.assertEqual(output.count("저장 유지 | 순번 3 · HOLD · 부족 20 · 메모 1 건"), 4)
         self.assertEqual(output.count("MATCHED → 대조 완료"), 1)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))
 
