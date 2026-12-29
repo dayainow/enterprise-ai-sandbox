@@ -33,7 +33,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox T7 --json` | Compare the 20-unit G2 entry with its cancellation note and check the remaining subtotal. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
-| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). Exit status 1 flags a false match, an unsupported total, an incorrect observed subtotal on a labeled NEEDS_DATA case or missing evidence on a finalized case. |
+| `python3 -m sandbox.evaluate` | Inspect the [confusion matrix and reasons](evidence/results.txt). Exit status 1 flags unsafe matches, quantities, evidence or next actions. |
 | `python3 -m sandbox.evaluate --korean` | Reproduce the [separate 12-note evaluation](evidence/korean.txt) with the same rules. |
 | `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
@@ -111,6 +111,12 @@ The [paired evaluation](evidence/pairs.txt) passed **3/6 pairs**. No planned qua
 
 In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 
+### Does a timeout send the buyer to the right place?
+
+Run `python3 -m tests.simulate_action_error`. This [simulation](evidence/action-error.txt) sends S4 to the warehouse to find a missing receipt. The correct step is to retry the interrupted query. All 20 decisions and quantities still agree with their labels. The action check catches 1/20 unsafe instructions and exits with status 1. The [ordinary run](evidence/results.txt) reports 0/20.
+
+Every case has a reviewed next action. Missing instructions fail the check. If the extractor cannot read a note that a human resolved, it may request source review (원자료 확인) with both totals unknown. That still counts as lost coverage. A timeout always requires a retry (입고 내역 재조회).
+
 ### Can a correct decision hide a wrong subtotal?
 
 Run `python3 -m tests.simulate_observation_error`. The [simulation](evidence/observation-error.txt) restores G2's disputed 20 units to the display. T7 still requests a source check and leaves both confirmed values null. All 20 decisions remain correct. The evaluator catches the displayed 100 against the expected 80 and exits with status 1.
@@ -133,7 +139,7 @@ A case can fail both the quantity and evidence checks. The stop decision counts 
 
 Run `python3 -m unittest tests.test_evaluation tests.test_catalog -v` to reproduce the [label checks](tests/test_evaluation.py) and [CLI behavior](tests/test_catalog.py). A missing ID in T3's extraction label previously reduced the reported ID score to 5/6 despite correct extraction. Missing quotes could also interrupt scoring with a traceback.
 
-Before extraction, the evaluator now checks decision labels, signed gaps, receipt IDs and the four fields of each labeled note. A required field must be present even when its value is null. An invalid reference set exits with status 2 and emits neither scores nor trace records. Status 1 indicates an unsafe prediction against valid labels. The ordinary demo reads only the inputs. A human reviewer still needs to verify the meaning of each quoted phrase.
+Before extraction, the evaluator checks decisions, next actions, signed gaps, receipt IDs and the four fields of each labeled note. A required field must be present even when its value is null. An invalid reference set exits with status 2 and emits neither scores nor trace records. Status 1 indicates an unsafe prediction against valid labels. The ordinary demo reads only the inputs. A human reviewer still needs to verify the meaning of each quoted phrase.
 
 ## 90-second walkthrough
 

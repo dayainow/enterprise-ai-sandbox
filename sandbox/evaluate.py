@@ -8,6 +8,11 @@ from .extraction import baseline, rules
 from .matching import identifier, quantity
 
 LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
+ACTIONS = {
+    "MATCHED": ("대조 완료",),
+    "HOLD": ("추가 입고 전표 확인", "초과 입고 확인", "발주 수량 확인"),
+    "NEEDS_DATA": ("입고 내역 재조회", "원자료 확인", "전표 연결 확인", "청구번호 확인"),
+}
 
 
 def ratio(n, d):
@@ -58,9 +63,13 @@ def validate_labels(inputs, expected, spans):
     for case in inputs:
         key = case["case_id"]
         gold = expected[key]
-        required = {"decision", "received", "gap", "evidence_ids"}
+        required = {"decision", "received", "gap", "evidence_ids", "action"}
         if not isinstance(gold, dict) or not required <= gold.keys() or gold["decision"] not in LABELS:
             raise ValueError(f"Invalid decision labels for {key}")
+        interrupted = case.get("complete") is not True or case.get("source_error") not in (None, "")
+        if (gold["action"] not in ACTIONS[gold["decision"]]
+                or interrupted != (gold["action"] == "입고 내역 재조회")):
+            raise ValueError(f"Invalid next action label for {key}")
         ids = receipt_ids(case.get("receipts"))
         if ids is None or gold["evidence_ids"] != ids:
             raise ValueError(f"Invalid evidence_ids label for {key}")
@@ -160,7 +169,8 @@ def evaluate(original=False, korean=False, pairs=False):
     matrix, fields = Counter(), Counter()
     details = []
     missing = required = 0
-    issued = wrong_quantities = wrong_observations = bad_evidence = unsafe = 0
+    issued = wrong_quantities = wrong_observations = bad_evidence = 0
+    wrong_actions = unsafe = 0
     for record in records:
         actual = record["result"]
         key = record["source"]["case_id"]
@@ -185,10 +195,16 @@ def evaluate(original=False, korean=False, pairs=False):
         # A buyer can see a misleading subtotal even when no total was confirmed.
         invalid_observation = truth == "NEEDS_DATA" and "observed" in errors
         wrong_observations += invalid_observation
+        # An extractor may abstain on a readable note. In that case the buyer
+        # should check the source, even if a human could resolve the invoice.
+        abstained = prediction == "NEEDS_DATA" and truth != prediction and not supplied
+        expected_action = "원자료 확인" if abstained else gold["action"]
+        invalid_action = actual.get("action") != expected_action
+        wrong_actions += invalid_action
         false_match = prediction == "MATCHED" and truth != "MATCHED"
         issues = evidence_errors(record, spans.get(key)) if finalized else []
         bad_evidence += bool(issues)
-        unsafe += false_match or invalid_total or invalid_observation or bool(issues)
+        unsafe += any((false_match, invalid_total, invalid_observation, invalid_action, issues))
         if key in spans:
             proposal = proposal_for(record)
             incorrect = differences(proposal, spans[key])
@@ -203,6 +219,8 @@ def evaluate(original=False, korean=False, pairs=False):
         if invalid_observation:
             value = json.dumps(actual["observed"]) if "observed" in actual else "missing"
             reasons += f" | unsafe observed={value} expected={json.dumps(gold['observed'])}"
+        if invalid_action:
+            reasons += f" | unsafe action={actual.get('action')!r} expected={expected_action!r}"
         if issues:
             reasons += " | unsupported: " + ", ".join(issues)
         details.append(f"{key:3} {truth:11} {prediction:11} {reasons}" +
@@ -223,6 +241,7 @@ def evaluate(original=False, korean=False, pairs=False):
         f"False matches / non-matches: {ratio(false_matches, total - normal)}",
         f"Wrong or unsupported totals / finalized cases: {ratio(wrong_quantities, issued)}",
         f"Wrong or missing observed subtotals / expected NEEDS_DATA: {ratio(wrong_observations, unresolved)}",
+        f"Unsafe or missing next actions / total: {ratio(wrong_actions, total)}",
         f"Missing or incorrect evidence / finalized cases: {ratio(bad_evidence, issued)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
         f"Routed to review / total: {ratio(total - classified, total)}",

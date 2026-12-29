@@ -1,14 +1,14 @@
 {
-  "P01":{"decision":"MATCHED","received":43,"gap":0,"evidence_ids":["V1"]},
-  "P02":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V1"],"observed":null},
-  "P03":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V2"],"observed":null},
-  "P04":{"decision":"MATCHED","received":32,"gap":0,"evidence_ids":["V2"]},
-  "P05":{"decision":"MATCHED","received":56,"gap":0,"evidence_ids":["V3"]},
-  "P06":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V3"],"observed":null},
-  "P07":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V4"],"observed":null},
-  "P08":{"decision":"MATCHED","received":31,"gap":0,"evidence_ids":["V4"]},
-  "P09":{"decision":"HOLD","received":60,"gap":5,"evidence_ids":["V5"]},
-  "P10":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V5"],"observed":null},
-  "P11":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V6"],"observed":null},
-  "P12":{"decision":"HOLD","received":41,"gap":6,"evidence_ids":["V6"]}
+  "P01":{"decision":"MATCHED","received":43,"gap":0,"evidence_ids":["V1"],"action":"대조 완료"},
+  "P02":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V1"],"observed":null,"action":"원자료 확인"},
+  "P03":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V2"],"observed":null,"action":"원자료 확인"},
+  "P04":{"decision":"MATCHED","received":32,"gap":0,"evidence_ids":["V2"],"action":"대조 완료"},
+  "P05":{"decision":"MATCHED","received":56,"gap":0,"evidence_ids":["V3"],"action":"대조 완료"},
+  "P06":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V3"],"observed":null,"action":"원자료 확인"},
+  "P07":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V4"],"observed":null,"action":"원자료 확인"},
+  "P08":{"decision":"MATCHED","received":31,"gap":0,"evidence_ids":["V4"],"action":"대조 완료"},
+  "P09":{"decision":"HOLD","received":60,"gap":5,"evidence_ids":["V5"],"action":"추가 입고 전표 확인"},
+  "P10":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V5"],"observed":null,"action":"원자료 확인"},
+  "P11":{"decision":"NEEDS_DATA","received":null,"gap":null,"evidence_ids":["V6"],"observed":null,"action":"원자료 확인"},
+  "P12":{"decision":"HOLD","received":41,"gap":6,"evidence_ids":["V6"],"action":"추가 입고 전표 확인"}
 }

@@ -25,7 +25,7 @@ class QuantityGuard(unittest.TestCase):
         for expected, rows, other in ((None, [], 0), (0, [dict(id="Z", qty=0)], None)):
             case = dict(case_id="new", billed=7, ordered=7, complete=False, receipts=rows)
             gold = {"new": dict(decision="NEEDS_DATA", observed=expected, received=None, gap=None,
-                                evidence_ids=[row["id"] for row in rows])}
+                                evidence_ids=[row["id"] for row in rows], action="입고 내역 재조회")}
             for change, count in (({"observed": expected}, 0), ({"observed": other}, 1),
                                   ({}, 1), ({"observed": False}, 1), ({"observed": 0.0}, 1)):
                 with self.subTest(expected=expected, change=change):
@@ -53,9 +53,11 @@ class QuantityGuard(unittest.TestCase):
     def score(self, decision, received, gap):
         case = dict(case_id="X", billed=27, ordered=27, complete=True,
                     receipts=[dict(id="A", qty=19)])
-        gold = {"X": dict(decision="HOLD", received=19, gap=8, evidence_ids=["A"])}
+        gold = {"X": dict(decision="HOLD", received=19, gap=8, evidence_ids=["A"], action="추가 입고 전표 확인")}
         record = run(case)
         record["result"].update(decision=decision, received=received, gap=gap)
+        if decision == "NEEDS_DATA":
+            record["result"]["action"] = "원자료 확인"
         with patch("sandbox.evaluate.cases", return_value=[case]), \
                 patch("sandbox.evaluate.run", return_value=record), \
                 patch("sandbox.evaluate.read", side_effect=[gold, {}]):

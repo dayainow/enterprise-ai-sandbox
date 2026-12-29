@@ -3,6 +3,7 @@ Manual baseline: 0/12 auto, 12/12 review (time and accuracy unknown)
 False matches / non-matches: 0/8
 Wrong or unsupported totals / finalized cases: 0/3
 Wrong or missing observed subtotals / expected NEEDS_DATA: 0/6
+Unsafe or missing next actions / total: 0/12
 Missing or incorrect evidence / finalized cases: 0/3
 Auto-matched / true matches: 2/4
 Routed to review / total: 10/12
@@ -25,15 +26,15 @@ quote: 9/12
 Missing required quotes: 3/6
 
 ID  Expected    Actual      Reason
-P01 MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap
+P01 MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap, action
 P02 NEEDS_DATA  NEEDS_DATA  invalid_quantity
 P03 NEEDS_DATA  NEEDS_DATA  invalid_quantity
 P04 MATCHED     MATCHED     equal_quantities
-P05 MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap
+P05 MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap, action
 P06 NEEDS_DATA  NEEDS_DATA  invalid_quantity
 P07 NEEDS_DATA  NEEDS_DATA  invalid_quantity
 P08 MATCHED     MATCHED     equal_quantities
-P09 HOLD        NEEDS_DATA  invalid_quantity | differs: decision, received, gap
+P09 HOLD        NEEDS_DATA  invalid_quantity | differs: decision, received, gap, action
 P10 NEEDS_DATA  NEEDS_DATA  invalid_quantity
 P11 NEEDS_DATA  NEEDS_DATA  invalid_quantity
 P12 HOLD        HOLD        shortfall

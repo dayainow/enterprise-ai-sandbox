@@ -12,7 +12,7 @@ class EvidenceGuard(unittest.TestCase):
     def setUp(self):
         self.case = dict(case_id="new", ordered=15, billed=15, complete=True,
                          receipts=[dict(id="X", text="15개 입고 완료")])
-        self.gold = {"new": dict(decision="MATCHED", received=15, gap=0, evidence_ids=["X"])}
+        self.gold = {"new": dict(decision="MATCHED", received=15, gap=0, evidence_ids=["X"], action="대조 완료")}
         self.spans = {"new": dict(id="X", qty=15, quote="15개 입고 완료", needs_review=False)}
 
     def score(self, record):
@@ -72,3 +72,10 @@ class EvidenceGuard(unittest.TestCase):
         self.assertEqual(unsafe, 0)
         self.assertIn("Missing required quotes: 1/1", report)
         self.assertIn("Missing or incorrect evidence / finalized cases: N/A", report)
+
+    def test_abstention_must_not_tell_the_buyer_the_match_is_complete(self):
+        record = run(self.case, lambda *_: {})
+        record["result"]["action"] = "대조 완료"
+        _, report, unsafe = self.score(record)
+        self.assertEqual(unsafe, 1)
+        self.assertIn("unsafe action='대조 완료' expected='원자료 확인'", report)

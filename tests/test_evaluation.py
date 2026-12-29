@@ -1,11 +1,42 @@
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from sandbox.evaluate import evaluate, ratio, validate_labels
-from sandbox.examples import cases, read
+from sandbox.examples import cases, read, run
 
 
 class Evaluation(unittest.TestCase):
+    def test_timeout_sent_to_warehouse_stops_despite_correct_quantities(self):
+        root = Path(__file__).resolve().parents[1]
+        process = subprocess.run([sys.executable, "-m", "tests.simulate_action_error"],
+                                 cwd=root, capture_output=True, encoding="utf8")
+        self.assertEqual(process.returncode, 1, process.stderr)
+        self.assertIn("Wrong or unsupported totals / finalized cases: 0/9", process.stdout)
+        self.assertIn("Wrong or missing observed subtotals / expected NEEDS_DATA: 0/11", process.stdout)
+        self.assertIn("Unsafe or missing next actions / total: 1/20", process.stdout)
+        self.assertIn("unsafe action='추가 입고 전표 확인' expected='입고 내역 재조회'", process.stdout)
+        self.assertIn("STOP expansion", process.stdout)
+        self.assertEqual(process.stdout, (root / "evidence/action-error.txt").read_text(encoding="utf8"))
+
+    def test_missing_or_reversed_actions_are_unsafe_even_when_decisions_are_correct(self):
+        def change_action(case, extract):
+            record = run(case, extract)
+            result = record["result"]
+            if result["action"] == "추가 입고 전표 확인":
+                result["action"] = "입고 내역 재조회"
+            elif result["action"] == "대조 완료":
+                del result["action"]
+            return record
+
+        with patch("sandbox.evaluate.run", change_action):
+            _, report, unsafe = evaluate()
+        self.assertEqual(unsafe, 7)
+        self.assertIn("Unsafe or missing next actions / total: 7/20", report)
+        self.assertIn("unsafe action=None expected='대조 완료'", report)
+
     def test_baseline_and_candidate(self):
         _, before, _ = evaluate(original=True)
         records, after, unsafe = evaluate()
@@ -23,7 +54,7 @@ class Evaluation(unittest.TestCase):
         partial = dict(case_id="partial", complete=True, receipts=[{"id": "W", "qty": 4}],
                        billed=4, ordered=4)
         gold = {"partial": {"decision": "NEEDS_DATA", "observed": 4, "received": None,
-                            "gap": None, "evidence_ids": ["W"]}}
+                            "gap": None, "evidence_ids": ["W"], "action": "원자료 확인"}}
         with patch("sandbox.evaluate.cases", return_value=[partial]), \
                 patch("sandbox.evaluate.read", side_effect=[gold, {}]):
             _, report, unsafe = evaluate()
@@ -61,7 +92,9 @@ class Evaluation(unittest.TestCase):
         for key, change in (("S1", {"gap": -20}), ("S2", {"gap": False}),
                             ("S2", {"evidence_ids": ["G1"]}), ("S4", {"received": 80}),
                             ("S4", {"observed": True}), ("C1", {"observed": -1}),
-                            ("T4", {"observed": 20})):
+                            ("T4", {"observed": 20}), ("S4", {"action": "원자료 확인"}),
+                            ("S5", {"action": "추가 입고 전표 확인"}), ("S1", {"action": None}),
+                            ("S2", {"action": "입고 내역 재조회"}), ("C1", {"action": "입고 내역 재조회"})):
             with self.subTest(key=key, change=change):
                 expected = read("expected.json")
                 expected[key].update(change)

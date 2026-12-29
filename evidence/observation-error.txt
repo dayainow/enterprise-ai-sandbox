@@ -4,6 +4,7 @@ Manual baseline: 0/20 auto, 20/20 review (time and accuracy unknown)
 False matches / non-matches: 0/16
 Wrong or unsupported totals / finalized cases: 0/9
 Wrong or missing observed subtotals / expected NEEDS_DATA: 1/11
+Unsafe or missing next actions / total: 0/20
 Missing or incorrect evidence / finalized cases: 0/9
 Auto-matched / true matches: 4/4
 Routed to review / total: 16/20

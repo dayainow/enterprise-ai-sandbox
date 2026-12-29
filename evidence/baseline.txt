@@ -3,6 +3,7 @@ Manual baseline: 0/20 auto, 20/20 review (time and accuracy unknown)
 False matches / non-matches: 0/16
 Wrong or unsupported totals / finalized cases: 0/8
 Wrong or missing observed subtotals / expected NEEDS_DATA: 0/11
+Unsafe or missing next actions / total: 0/20
 Missing or incorrect evidence / finalized cases: 0/8
 Auto-matched / true matches: 3/4
 Routed to review / total: 17/20
@@ -39,5 +40,5 @@ T2  NEEDS_DATA  NEEDS_DATA  invalid_quantity
 T3  MATCHED     MATCHED     equal_quantities
 T4  NEEDS_DATA  NEEDS_DATA  invalid_quantity
 T5  NEEDS_DATA  NEEDS_DATA  invalid_quantity
-T6  MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap
+T6  MATCHED     NEEDS_DATA  invalid_quantity | differs: decision, received, gap, action
 T7  NEEDS_DATA  NEEDS_DATA  conflict,invalid_quantity
