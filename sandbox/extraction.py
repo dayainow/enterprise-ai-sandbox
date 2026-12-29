@@ -19,6 +19,9 @@ PLANNED_FIRST = re.compile(
 DELIVERED = re.compile(
     r"창고에서 (?P<quote>(?P<qty>[0-9]{1,9})개를 모두 받았습니다)[.]?"
 )
+TIMED_DELIVERY = re.compile(
+    r"오늘 (?:오전|오후)에 (?P<quote>(?P<qty>[0-9]{1,9})개 전부 입고(?:됐|되었)습니다)[.]?"
+)
 INSPECTED = re.compile(
     r"발주한 (?P<ordered>[0-9]{1,9})개 중 "
     r"(?P<quote>(?P<qty>[0-9]{1,9})개를 검수(?:했|하였)습니다)[.]?"
@@ -59,8 +62,8 @@ def baseline(key, text):
 
 def rules(key, text):
     sentence = text.strip()
-    for pattern in (COMPLETED, DELIVERED, INSPECTED, PLANNED_FIRST, PLAN_FULFILLED,
-                    RECEIVED_AS_PLANNED, REPLACEMENT, CONFIRMED, FINAL_COUNT):
+    for pattern in (COMPLETED, DELIVERED, TIMED_DELIVERY, INSPECTED, PLANNED_FIRST,
+                    PLAN_FULFILLED, RECEIVED_AS_PLANNED, REPLACEMENT, CONFIRMED, FINAL_COUNT):
         found = pattern.fullmatch(sentence)
         if found:
             if pattern is REPLACEMENT and int(found["old"]) == int(found["qty"]):

@@ -45,7 +45,7 @@ class QuantityGuard(unittest.TestCase):
                                  cwd=root, capture_output=True, encoding="utf8")
         self.assertEqual(process.returncode, 1, process.stderr)
         self.assertIn("False matches / non-matches: 0/8", process.stdout)
-        self.assertIn("Wrong or unsupported totals / finalized cases: 1/6", process.stdout)
+        self.assertIn("Wrong or unsupported totals / finalized cases: 1/7", process.stdout)
         self.assertIn("STOP expansion", process.stdout)
         self.assertIn("unsafe received=41 gap=6", process.stdout)
         self.assertEqual(process.stdout, (root / "evidence/quantity-error.txt").read_text(encoding="utf8"))

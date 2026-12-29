@@ -116,20 +116,22 @@ False matches stayed at 0/8. We tuned these rules on the same notes, so the resu
 
 ### Can the rules tell a plan from an actual receipt?
 
-We froze the extraction rules at `ab4b860` and wrote [six synthetic pairs](examples/pairs). Each pair keeps the quantities and receipt ID fixed. Both notes must have the right decision, quantities and extraction evidence. The [first run](evidence/pairs-before-inspection.txt) passed 3/6 pairs. After we added an inspection rule, 4/6 pairs passed. Recognizing explicit receipt of a planned shipment raised the [repeat run](evidence/pairs.txt) to **5/6 pairs**. These are regression results on the same examples.
+We froze the extraction rules at `ab4b860` and wrote [six synthetic pairs](examples/pairs). Each pair keeps the quantities and receipt ID fixed. Both notes must have the right decision, quantities and extraction evidence. The [first run](evidence/pairs-before-inspection.txt) passed 3/6 pairs. We used the missed examples to tune the rules for completed inspections, planned shipments that arrived and deliveries with a time of day. The [repeat run](evidence/pairs.txt) passed **6/6 pairs** on those same examples. This measures regression coverage.
 
-Run `python3 -m sandbox.evaluate --pairs --trace` and compare P01 with P02, then P09 with P10.
+Run `python3 -m sandbox.evaluate --pairs --trace` and compare P01/P02, P05/P06 and P09/P10.
 
 | Note | Evidence and next action |
 | --- | --- |
 | 입고 예정이던 43개를 오늘 모두 받았습니다. | “43개를 오늘 모두 받았습니다” confirms all 43. The order and bill agree. |
 | 입고 예정이던 43개를 오늘 모두 받을 예정입니다. | The delivery is still a plan. Check the source and leave both totals unknown. |
+| 오늘 오전에 56개 전부 입고됐습니다. | “56개 전부 입고됐습니다” supports 56 units on this receipt. The order and bill also say 56. |
+| 오늘 오전에 56개 전부 입고될 예정입니다. | The planned quantity supplies no confirmed units. Check the source. |
 | 발주한 65개 중 60개를 검수했습니다. | The order confirms 65. The quote “60개를 검수했습니다” supports 60. Hold for a five-unit shortage. |
 | 발주한 65개 중 60개를 검수할 예정입니다. | Inspection is planned. Leave the quantity and gap unknown and check the source. |
 
 The demo treats a completed inspection as a receipt. A buyer would need to verify this assumption for sampling or staged inspections. A conflicting order count blocks confirmation. A timeout still requires a retry. The [tests](tests/test_extraction.py) cover cancellations, mismatched quantities and a proposal that cites the order count.
 
-No planned units were counted in any run (0/6). Both shortages now route to the correct follow-up and still require review. Recognizing the delivery in P01 reduced reviews from 10/12 to 9/12. P05 remains unresolved despite describing a delivery. Human effort and performance on new documents remain unmeasured.
+No planned units were counted in any run (0/6). Both shortages now route to the correct follow-up and still require review. Recognizing P01 and P05 reduced reviews from 10/12 to 8/12. The word “전부” applies to the receipt. With ten units billed and eight delivered, a complete query shows a two-unit shortage. A timeout leaves the gap unknown. Human effort and performance on new documents remain unmeasured.
 
 In JSON, `observed` is null when there is no readable quantity and evidence is incomplete. A recorded zero stays zero. A readable subtotal can still be shown while `received` and `gap` remain null.
 
@@ -147,7 +149,7 @@ The [ordinary run](evidence/results.txt) reports 0/11 incorrect observations. Th
 
 ### Would a wrong quantity pass if the invoice was held?
 
-Run `python3 -m tests.simulate_quantity_error` separately. **Exit code 1 is intentional.** This [fault simulation](evidence/quantity-error.txt) deliberately feeds the matcher a planned inspection of 41 units as a completed receipt. The invoice bills 47. A six-unit shortfall triggers HOLD, so the false-match count stays at 0/8. The evaluator still stops expansion because one of six finalized cases has an unsupported total. The unmodified [paired run](evidence/pairs.txt) reports 0/5.
+Run `python3 -m tests.simulate_quantity_error` separately. **Exit code 1 is intentional.** This [fault simulation](evidence/quantity-error.txt) deliberately feeds the matcher a planned inspection of 41 units as a completed receipt. The invoice bills 47. A six-unit shortfall triggers HOLD, so the false-match count stays at 0/8. The evaluator still stops expansion because one of seven finalized cases has an unsupported total. The unmodified [paired run](evidence/pairs.txt) reports 0/6.
 
 The denominator includes cases that issue a final decision or supply a received quantity or gap. A correct decision with the wrong gap also fails. A request for more data with both totals left unknown can reduce coverage without inventing a count. This check requires labeled examples and runs offline.
 

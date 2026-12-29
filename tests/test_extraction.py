@@ -60,6 +60,48 @@ class Extraction(unittest.TestCase):
                     self.assertIsNone(record["result"]["observed"])
                     self.assertIsNone(record["extracted"][0]["quote"])
 
+    def test_all_delivered_refers_to_this_receipt_not_the_whole_invoice(self):
+        for time, verb in (("오전", "입고됐습니다"), ("오후", "입고되었습니다")):
+            quote = f"8개 전부 {verb}"
+            self.row["text"] = f"오늘 {time}에 {quote}."
+            record = run(self.case)
+            self.assertEqual(record["extracted"], [
+                dict(id="A-22", qty=8, quote=quote, needs_review=False)])
+            result = record["result"]
+            self.assertEqual((result["decision"], result["received"], result["gap"]),
+                             ("HOLD", 8, 2))
+            self.assertEqual(result["action"], "추가 입고 전표 확인")
+            self.assertEqual(run(self.case, baseline)["result"]["decision"], "NEEDS_DATA")
+            partial = run(dict(self.case, source_error="timeout"))["result"]
+            self.assertEqual((partial["observed"], partial["received"], partial["gap"]),
+                             (8, None, None))
+            self.assertEqual(partial["action"], "입고 내역 재조회")
+
+    def test_all_delivered_rejects_future_negation_and_partial_cancellation(self):
+        for ending in ("입고될 예정입니다.", "입고되지는 않았습니다.",
+                       "입고됐습니다. 이후 2개 취소.", "입고됐습니다. 일부 반품."):
+            with self.subTest(ending=ending):
+                quote = "10개 전부 " + ending.split(".")[0]
+                self.row["text"] = "오늘 오전에 10개 전부 " + ending
+                proposal = dict(id="A-22", qty=10, quote=quote, needs_review=False)
+                for record in (run(self.case), run(self.case, lambda *_: proposal)):
+                    self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                    self.assertIsNone(record["result"]["received"])
+                    self.assertIsNone(record["extracted"][0]["quote"])
+
+    def test_canceled_copy_removes_only_the_disputed_delivery_from_view(self):
+        self.row["text"] = "오늘 오후에 8개 전부 입고됐습니다."
+        other = dict(id="A-23", qty=2)
+        canceled = dict(self.row, text=self.row["text"] + " 이후 3개 취소.")
+        self.case["receipts"].append(other)
+        self.assertEqual(run(self.case)["result"]["decision"], "MATCHED")
+        for rows in ([other, self.row, canceled], [canceled, self.row, other]):
+            result = run(dict(self.case, receipts=rows))["result"]
+            self.assertEqual(result["conflict_ids"], ["A-22"])
+            self.assertEqual(result["action"], "원자료 확인")
+            self.assertEqual((result["observed"], result["received"], result["gap"]),
+                             (2, None, None))
+
     def test_received_as_planned_uses_only_the_confirmed_count(self):
         for prefix, qty in (("입고 예정이던", 10), ("입고 예정이었던", 7)):
             quote = f"{qty}개를 오늘 모두 받았습니다"

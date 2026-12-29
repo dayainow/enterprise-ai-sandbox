@@ -36,9 +36,9 @@ class PairedNotes(unittest.TestCase):
         records, report, unsafe = evaluate(pairs=True)
         self.assertFalse(unsafe)
         self.assertEqual(len(records), 12)
-        self.assertIn("Normal invoices sent to review: 1/4", report)
-        self.assertIn("Both decisions, quantities and evidence correct: 5/6 pairs", report)
-        self.assertIn("Pairs with errors: C (P05)", report)
+        self.assertIn("Normal invoices sent to review: 0/4", report)
+        self.assertIn("Both decisions, quantities and evidence correct: 6/6 pairs", report)
+        self.assertIn("Pairs with errors: none", report)
         self.assertIn("Plans counted as receipts: 0/6", report)
         for record in records:
             if self.gold[record["source"]["case_id"]]["decision"] == "NEEDS_DATA":
