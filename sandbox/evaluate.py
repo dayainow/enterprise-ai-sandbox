@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 
 from .examples import cases, read, run
 from .extraction import baseline, rules
-from .matching import identifier, quantity
+from .matching import identifier, quantity, requires_text_validation
 
 LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
 ACTIONS = {
@@ -37,7 +37,7 @@ def text_rows(case):
     rows = case.get("receipts")
     if not isinstance(rows, list):
         return []
-    return [row for row in rows if isinstance(row, dict) and "text" in row]
+    return list(filter(requires_text_validation, rows))
 
 
 def receipt_ids(rows):
@@ -90,7 +90,7 @@ def validate_labels(inputs, expected, spans):
                 or set(span) != {"id", "qty", "quote", "needs_review"}
                 or span["id"] != notes[0]["id"] or type(span["needs_review"]) is not bool):
             raise ValueError(f"Invalid extraction labels for {key}")
-        qty, quote, text = span["qty"], span["quote"], notes[0]["text"]
+        qty, quote, text = span["qty"], span["quote"], notes[0].get("text")
         if span["needs_review"]:
             if qty is not None or quote is not None or received is not None:
                 raise ValueError(f"Inconsistent review label for {key}")
@@ -108,7 +108,7 @@ def receipt_quantities(rows, span=None):
     counts = Counter()
     for row in rows:
         qty = row.get("qty")
-        if "text" in row and span is not None:
+        if requires_text_validation(row) and span is not None:
             # Use the independently reviewed count, never the extractor's guess.
             if "qty" in row and (not quantity(qty) or qty != span["qty"]):
                 return None
@@ -149,7 +149,7 @@ def evidence_errors(record, span, gold=None):
         quote = proposal.get("quote")
         notes = text_rows(record["source"])
         if (len(notes) != 1 or proposal.get("id") != notes[0]["id"]
-                or not isinstance(notes[0]["text"], str) or not isinstance(quote, str)
+                or not isinstance(notes[0].get("text"), str) or not isinstance(quote, str)
                 or not quote or quote not in notes[0]["text"]
                 or proposal.get("needs_review") is not False or differences(proposal, span)):
             errors.append("text evidence")

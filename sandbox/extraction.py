@@ -2,7 +2,7 @@
 import re
 from typing import Callable
 
-from .matching import RECEIPT_LINK_FIELDS, quantity
+from .matching import RECEIPT_LINK_FIELDS, quantity, requires_text_validation
 
 Extractor = Callable[[str, str], dict]
 
@@ -115,17 +115,21 @@ def normalize(case, extract: Extractor = rules):
         return case, []
     normalized, trace = [], []
     for row in rows:
-        if not isinstance(row, dict) or "text" not in row:
+        if not requires_text_validation(row):
             normalized.append(row)
             continue
-        key, text = row.get("id"), row["text"]
+        key, text = row.get("id"), row.get("text")
         fields = unknown(key)
         if isinstance(text, str):
             try:
                 fields = validate(key, text, extract(key, text), ordered=case.get("ordered"))
             except (ValueError, TypeError, OSError):
                 pass  # malformed response or unavailable extractor
-        if "qty" in row and (not quantity(row["qty"]) or row["qty"] != fields["qty"]):
+        # Metadata supplied with the source cannot clear a review or replace
+        # the literal span obtained by validating the complete sentence.
+        if (row.get("needs_review", False) is not False
+                or ("quote" in row and row["quote"] != fields["quote"])
+                or ("qty" in row and (not quantity(row["qty"]) or row["qty"] != fields["qty"]))):
             fields = unknown(key)
         trace.append(fields)
         links = {field: row[field] for field in RECEIPT_LINK_FIELDS if field in row}

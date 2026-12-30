@@ -122,6 +122,20 @@ class CatalogSelection(unittest.TestCase):
         self.assertIn("원자료 확인 → 창고에 잔량 문의", reopened.stdout)
         self.assertNotIn("MATCHED", reopened.stdout)
 
+    def test_unverified_quote_never_replaces_the_next_receipts_source(self):
+        proposal = dict(id="F1", qty=6, quote="6개 입고 완료", needs_review=False)
+        valid = dict(id="F2", qty=11, text="11개 검수 완료")
+        self.add(dict(case_id="EVIDENCE", po="P", invoice="I", item="A", ordered=17,
+                      billed=17, complete=True, receipts=[proposal, valid]))
+        proc = self.cli("EVIDENCE", "--note", "F1 원문 요청")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("관측 11 · 확정 입고 및 차이 미정 | NEEDS_DATA", proc.stdout)
+        self.assertIn("원문 확인 필요 | F1 · 원문 없음", proc.stdout)
+        self.assertIn("미검증 인용 | 6개 입고 완료", proc.stdout)
+        self.assertIn("원문 | 11개 검수 완료", proc.stdout)
+        self.assertNotIn("원문 | 6개 입고 완료", proc.stdout)
+        self.assertIn("원자료 확인 → F1 원문 요청", self.cli("EVIDENCE").stdout)
+
     def test_full_evaluation_cannot_silently_drop_invalid_cases(self):
         self.add({"case_id": []})
         proc = self.cli(module="sandbox.evaluate")

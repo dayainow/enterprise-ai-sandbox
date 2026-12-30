@@ -26,7 +26,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S1` | Read three documents and open one local review. |
 | `python3 -m sandbox S1 --note "창고에 전표 요청"` | Accept the suggested follow-up and record a note. Re-run S1 to check persistence. |
 | `python3 examples/retry.py` | Replay a late match, a missing invoice ID and a conflicting item before a successful retry. [Recorded CLI and database results](evidence/retry.txt) |
-| `python3 examples/receipt_ids.py` | Compare two 50-unit entries as the second receipt ID changes. [Recorded decisions](evidence/receipt-ids.txt) |
+| `python3 examples/receipt_ids.py` | Compare similar receipt IDs, then test unverified text against a numeric quantity. [Recorded decisions](evidence/receipt-ids.txt) |
 | `python3 -m sandbox S4 --json` | Compare observed 80 with null received and gap after a timeout. |
 | `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
@@ -81,6 +81,10 @@ The optional `snapshot_seq` is a nonnegative integer assigned by the source in s
 ## Where would AI help?
 
 The [extractor](sandbox/extraction.py) receives only a receipt ID and text. It proposes an ID, quantity, exact quote and review flag. The current validator requires a full supported sentence, so even a plausible model response cannot expand the accepted vocabulary on its own. Fixed test responses exercise missing evidence, timeouts and misleading substrings. The [matcher](sandbox/matching.py) deduplicates IDs, checks completeness and computes the signed gap as billed minus received.
+
+**Which Python entry point should process a receipt?** Use `sandbox.examples.run(case)` for raw inputs. A row carrying `text`, `quote` or `needs_review` needs the original text. Any supplied quantity and quote must agree with the validated extraction. A review flag, if present, must be the boolean `false` to confirm the amount. Plain numeric rows still work. The low-level `match(case)` accepts normalized quantities and excludes rows that still carry any of these three fields.
+
+The second half of `python3 examples/receipt_ids.py` fixes G1 at 80 and G2 at 20. [Before the check](evidence/before-receipt-evidence.txt), calling the matcher directly counted a canceled G2. The normal path already rejected that cancellation, but accepted a quote without its source, a pending review and an inconsistent quote. [Now](evidence/receipt-ids.txt) all four failures leave only the independent 80 visible. The control with supporting text still matches. This separate drill cannot detect a source that has already stripped every indication of text evidence.
 
 **Interview question** — Why keep two exception states? Assigning the visible subtotal to the confirmed total would send S4 to the warehouse for a presumed shortage. Retrying the data source first avoids that inference. C6 goes further. Even an apparently exact total stays unresolved when the query is incomplete.
 

@@ -156,6 +156,29 @@ class Matching(unittest.TestCase):
                     self.assertEqual(result["evidence_ids"], ["X", "Y"])
                     self.assertEqual(result["action"], "원자료 확인")
 
+    def test_numeric_matcher_rejects_unvalidated_notes_and_proposals(self):
+        for fields in (dict(text="4개 입고 완료 취소"), dict(text="4개 입고 완료"),
+                       dict(text=None), dict(quote="4개 입고 완료"), dict(needs_review=False)):
+            rows = [dict(id="X", qty=9), dict(id="Y", qty=4, **fields)]
+            with self.subTest(fields=fields):
+                result = match(dict(self.source, receipts=rows))
+                self.assert_unknown(result)
+                self.assertEqual(result["observed"], 9)
+                self.assertEqual(result["evidence_ids"], ["X", "Y"])
+                self.assertIn("unverified_text", result["reasons"])
+                self.assertEqual(result["action"], "원자료 확인")
+
+    def test_raw_cancellation_also_disputes_a_numeric_copy_during_timeout(self):
+        rows = [dict(id="X", qty=9), dict(id="Y", qty=4),
+                dict(id="Y", qty=4, text="4개 입고 완료 취소")]
+        for order in itertools.permutations(rows):
+            case = dict(self.source, receipts=list(order), source_error="timeout")
+            for result in (match(case), run(case)["result"]):
+                self.assert_unknown(result)
+                self.assertEqual(result["conflict_ids"], ["Y"])
+                self.assertEqual(result["observed"], 9)
+                self.assertEqual(result["action"], "입고 내역 재조회")
+
     def test_disputed_receipt_alone_is_unknown_and_other_zero_survives_timeout(self):
         rows = [dict(id="R", qty=13), dict(id="R", text="13개 입고 완료 취소")]
         for extra, expected in (([], None), ([dict(id="Z", qty=0)], 0)):

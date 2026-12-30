@@ -78,6 +78,16 @@ class EvidenceGuard(unittest.TestCase):
         record["normalized"]["receipts"][0]["id"] = "Y"
         self.assertEqual(self.score(record)[2], 1)
 
+    def test_quote_without_source_cannot_be_labeled_as_a_confirmed_receipt(self):
+        self.case["receipts"] = [dict(self.spans["new"])]
+        record = run(self.case)
+        with self.assertRaisesRegex(ValueError, "Invalid source quote"):
+            self.score(record)
+        self.spans["new"].update(needs_review=True, quote=None, qty=None)
+        self.gold["new"].update(decision="NEEDS_DATA", observed=None, received=None,
+                                gap=None, action="원자료 확인")
+        self.assertEqual(self.score(record)[2], 0)
+
     def test_swap_preserves_the_total_but_must_not_rewrite_the_source(self):
         self.case["receipts"] = [dict(id="X", qty=4), dict(id="Y", qty=11)]
         self.spans = {}

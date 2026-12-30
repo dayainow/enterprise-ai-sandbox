@@ -5,7 +5,7 @@ from itertools import chain
 
 from .examples import cases, run
 from .extraction import conflicting_plan
-from .matching import identifier
+from .matching import identifier, requires_text_validation
 from .review import SnapshotError, review
 
 
@@ -43,11 +43,19 @@ def show(record):
     if reasons:
         print("근거 |", reasons)
     if record["extracted"]:
-        notes = (row for row in case["receipts"] if isinstance(row, dict) and "text" in row)
+        notes = filter(requires_text_validation, case["receipts"])
         for row, fields in zip(notes, record["extracted"]):
             if fields["needs_review"]:
-                print("원문 확인 필요 |", fields["id"], "·", row["text"])
-                conflict = conflicting_plan(row["text"], case.get("ordered"))
+                text = row.get("text")
+                source = text if isinstance(text, str) and text.strip() else "원문 없음"
+                print("원문 확인 필요 |", fields["id"], "·", source)
+                if row.get("needs_review") is True:
+                    print("확인 사유 | 원자료에 검토 요청이 남아 있습니다.")
+                elif row.get("needs_review", False) is not False:
+                    print("확인 사유 | 검토 상태 값이 올바르지 않습니다.")
+                if "quote" in row:
+                    print("미검증 인용 |", row["quote"])
+                conflict = conflicting_plan(text, case.get("ordered"))
                 if conflict:
                     done, planned = conflict
                     print(f"확인할 점 | 완료 {done}개와 예정 {planned}개의 합이 발주 {case['ordered']}개를 넘습니다.")

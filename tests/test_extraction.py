@@ -306,6 +306,30 @@ class Extraction(unittest.TestCase):
         self.row["qty"] = 10
         self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")
 
+    def test_supplied_extraction_fields_cannot_stand_in_for_the_source(self):
+        for fields in (dict(quote="3개 입고 완료", needs_review=False),
+                       dict(needs_review=True), dict(needs_review=False), dict(quote=None)):
+            rows = [dict(id="Y", qty=3, **fields), dict(id="Z", text="7개 검수 완료")]
+            with self.subTest(fields=fields):
+                record = run(dict(self.case, receipts=rows))
+                self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                self.assertEqual(record["result"]["observed"], 7)
+                self.assertIsNone(record["normalized"]["receipts"][0]["qty"])
+                self.assertTrue(record["extracted"][0]["needs_review"])
+                self.assertEqual(record["extracted"][1]["quote"], "7개 검수 완료")
+
+    def test_existing_review_flag_and_quote_must_agree_with_verified_text(self):
+        text = "10개 입고 완료"
+        self.row.update(qty=10, text=text, quote=text, needs_review=False)
+        self.assertEqual(run(self.case)["result"]["decision"], "MATCHED")
+        for fields in (dict(needs_review=True), dict(needs_review=0), dict(needs_review=None),
+                       dict(quote="10개 검수 완료"), dict(quote="10개"), dict(quote=None)):
+            with self.subTest(fields=fields):
+                record = run(dict(self.case, receipts=[dict(self.row, **fields)]))
+                self.assertEqual(record["result"]["decision"], "NEEDS_DATA")
+                self.assertIsNone(record["result"]["observed"])
+                self.assertTrue(record["extracted"][0]["needs_review"])
+
     def test_timeout(self):
         def unavailable(*args):
             raise TimeoutError

@@ -14,6 +14,11 @@ def quantity(value):
     return type(value) is int and value >= 0
 
 
+def requires_text_validation(row):
+    """Raw notes and extractor proposals are not verified numeric receipts."""
+    return isinstance(row, dict) and any(k in row for k in ("text", "quote", "needs_review"))
+
+
 def ambiguous_receipt_ids(ids):
     """Use compatibility equivalence to flag uncertainty, never to merge receipts."""
     spellings = defaultdict(set)
@@ -56,6 +61,7 @@ def connect(order, invoice, page):
 
 
 def match(case):
+    """Match normalized quantities. Use sandbox.examples.run for text input."""
     ordered, billed = case.get("ordered"), case.get("billed")
     errors = []
     # Only bare quantity exercises omit all document identity fields.
@@ -92,6 +98,10 @@ def match(case):
                for field in RECEIPT_LINK_FIELDS):
             unlinked.add(key)
             errors.append("receipt_link")
+            continue
+        if requires_text_validation(row):
+            unreadable.add(key)
+            errors.append("unverified_text")
             continue
         if not quantity(qty):
             unreadable.add(key)
