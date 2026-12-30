@@ -68,6 +68,46 @@ class CatalogSelection(unittest.TestCase):
         self.assertIn("중복", proc.stderr)
         self.assertFalse(self.db.exists())
 
+    def test_missing_line_cannot_borrow_demo_identity_or_reopen_notes(self):
+        source = dict(case_id="LINE", invoice="INV-17", ordered=21, billed=21, complete=True)
+        line = dict(po="PO-17", item="A")
+        first = dict(source, **line, snapshot_seq=1, receipts=[dict(id="Z", qty=17)])
+        self.add(first)
+        self.cli("LINE", "--note", "기존 요청").check_returncode()
+        path = self.work / "examples/cases.json"
+        retry = dict(source, snapshot_seq=2, receipts=[dict(id="Z", text="21개 입고 완료")])
+        with closing(sqlite3.connect(self.db)) as db:
+            before = list(db.iterdump())
+            for fields in ({}, {"po": "PO-17"}, {"item": "A"}):
+                path.write_text(json.dumps([dict(retry, **fields)]), encoding="utf8")
+                trace = json.loads(self.cli("LINE", "--json").stdout)
+                self.assertEqual(trace["result"]["decision"], "NEEDS_DATA")
+                self.assertIsNone(trace["result"]["observed"])
+                for missing in line.keys() - fields.keys():
+                    self.assertIsNone(trace["source"].get(missing))
+                attempt = self.cli("LINE")
+                self.assertEqual(attempt.returncode, 2)
+                self.assertEqual(attempt.stdout, "")
+                self.assertNotIn("기존 요청", attempt.stderr)
+                self.assertEqual(list(db.iterdump()), before)
+            path.write_text(json.dumps([dict(retry, **line)]), encoding="utf8")
+            accepted = self.cli("LINE")
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            self.assertIn("MATCHED", accepted.stdout)
+            self.assertIn("기존 요청", accepted.stdout)
+
+    def test_catalog_requires_an_explicit_line_even_for_quantity_only_rows(self):
+        row = dict(case_id="NO-LINE", ordered=8, billed=8, complete=True,
+                   receipts=[dict(id="Q", qty=8)])
+        self.add(row, korean=True)
+        self.add(dict(row, case_id="NO-BILL", po="PO-17", item="A"))
+        for key in ("NO-LINE", "NO-BILL"):
+            trace = json.loads(self.cli(key, "--json").stdout)
+            self.assertIsNone(trace["source"].get("invoice"))
+            self.assertEqual(trace["result"]["decision"], "NEEDS_DATA")
+            self.assertEqual(self.cli(key).returncode, 2)
+        self.assertFalse(self.db.exists())
+
     def test_full_evaluation_cannot_silently_drop_invalid_cases(self):
         self.add({"case_id": []})
         proc = self.cli(module="sandbox.evaluate")

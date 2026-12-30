@@ -79,6 +79,32 @@ def replay():
         check_mixed_retry(work / ".sandbox/review.db")
         check_same_input(work, purchase, document, initial)
         check_repeated_note(work, initial)
+        check_missing_line(work)
+
+
+def check_missing_line(work):
+    print("\n거래 연결 시험 | 조회 1번은 20개 부족 · 조회 2번은 발주번호와 품목 누락")
+    path = work / "line.db"
+    catalog = work / "examples/cases.json"
+    command = [sys.executable, "-m", "sandbox", "LINE", "--db", path.name]
+    case = dict(case_id="LINE", invoice="INV-17", ordered=100, billed=100, complete=True)
+    line = dict(po="PO-17", item="A")
+    initial = dict(case, **line, snapshot_seq=1, receipts=[dict(id="G1", qty=80)])
+    catalog.write_text(json.dumps([initial]), encoding="utf8")
+    memo = "창고에 20개 확인 요청"
+    subprocess.check_output([*command, "--note", memo], cwd=work)
+    partial = dict(case, snapshot_seq=2, receipts=[dict(id="G1", qty=100)])
+    catalog.write_text(json.dumps([partial]), encoding="utf8")
+    trace = json.loads(subprocess.check_output([*command, "--json"], cwd=work))
+    print("청구 INV-17 · 전표 100개 | 판정", trace["result"]["decision"],
+          "· 발주번호", trace["source"].get("po") or "미상", "· 품목", trace["source"].get("item") or "미상")
+    proc = subprocess.run(command, cwd=work, capture_output=True, encoding="utf8")
+    _, latest, notes, head = stored_review(path)
+    print("저장 명령 종료", proc.returncode, "· 기존 메모 표시", "예" if memo in proc.stdout else "아니요")
+    print("저장 기록 | 순번", head["snapshot_seq"], "·", latest["result"]["decision"], "· 메모", len(notes), "건")
+    catalog.write_text(json.dumps([dict(partial, **line)]), encoding="utf8")
+    restored = json.loads(subprocess.check_output([*command, "--json"], cwd=work))
+    print("발주번호와 품목 복구 후 읽기 전용 판정 |", restored["result"]["decision"])
 
 
 def check_repeated_note(work, initial):

@@ -24,13 +24,14 @@ def read(name):
 def cases(korean=False):
     if not korean:
         yield connect(*(read("s1/" + name + ".json") for name in ("order", "invoice", "receipts")))
-    # Independent snapshots reuse document numbers, never the quantities.
+    # CLI rows represent documents. Preserve missing identifiers as unknown
+    # even when all three are absent, so they cannot borrow another review.
     for case in read("korean/cases.json" if korean else "cases.json"):
         if not isinstance(case, dict):
             # Keep the row visible as an invalid ID, including in full evaluation.
             yield {}
             continue
-        yield {"po": "PO-17", "invoice": "INV-17", "item": "A", **case}
+        yield {"po": None, "invoice": None, "item": None, **case}
 
 
 def run(case, extract=rules):

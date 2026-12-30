@@ -1,14 +1,14 @@
 [
-  {"case_id":"K01","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N1","text":"24개 입고 완료가 아닙니다. 전표를 확인해 주세요."}]},
-  {"case_id":"K02","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N2","text":"24개 입고 완료 기록을 취소합니다."}]},
-  {"case_id":"K03","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N3","text":"24개 입고 완료로 적었으나 수량 정정 중입니다."}]},
-  {"case_id":"K04","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N4","text":"내일 24개 입고 완료 예정입니다."}]},
-  {"case_id":"K05","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N5","text":"24개 입고 완료가 아니라 21개 입고 완료입니다."}]},
-  {"case_id":"K06","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N6","text":"정정합니다. 실제 입고는 19개로 확정됐습니다."}]},
-  {"case_id":"K07","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N7","text":"6개는 다음 주 예정이고 오늘 18개 검수 완료."}]},
-  {"case_id":"K08","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N8","text":"18개 검수 완료, 나머지 6개는 화요일 예정"}]},
-  {"case_id":"K09","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N9","text":"24개 입고 완료."}]},
-  {"case_id":"K10","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N10","text":"창고에서 24개를 모두 받았습니다."}]},
-  {"case_id":"K11","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N11","text":"예정이었던 24개가 오늘 전량 입고됐습니다."}]},
-  {"case_id":"K12","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N12","text":"수량 정정 후 최종 24개 검수 완료."}]}
+  {"case_id":"K01","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N1","text":"24개 입고 완료가 아닙니다. 전표를 확인해 주세요."}]},
+  {"case_id":"K02","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N2","text":"24개 입고 완료 기록을 취소합니다."}]},
+  {"case_id":"K03","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N3","text":"24개 입고 완료로 적었으나 수량 정정 중입니다."}]},
+  {"case_id":"K04","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N4","text":"내일 24개 입고 완료 예정입니다."}]},
+  {"case_id":"K05","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N5","text":"24개 입고 완료가 아니라 21개 입고 완료입니다."}]},
+  {"case_id":"K06","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N6","text":"정정합니다. 실제 입고는 19개로 확정됐습니다."}]},
+  {"case_id":"K07","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N7","text":"6개는 다음 주 예정이고 오늘 18개 검수 완료."}]},
+  {"case_id":"K08","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N8","text":"18개 검수 완료, 나머지 6개는 화요일 예정"}]},
+  {"case_id":"K09","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N9","text":"24개 입고 완료."}]},
+  {"case_id":"K10","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N10","text":"창고에서 24개를 모두 받았습니다."}]},
+  {"case_id":"K11","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N11","text":"예정이었던 24개가 오늘 전량 입고됐습니다."}]},
+  {"case_id":"K12","po":"PO-17","invoice":"INV-17","item":"A","ordered":24,"billed":24,"complete":true,"receipts":[{"id":"N12","text":"수량 정정 후 최종 24개 검수 완료."}]}
 ]

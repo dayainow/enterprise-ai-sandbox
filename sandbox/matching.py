@@ -54,13 +54,13 @@ def connect(order, invoice, page):
 def match(case):
     ordered, billed = case.get("ordered"), case.get("billed")
     errors = []
-    if any(k in case for k in ("po", "item", "linked", *INVOICE_REFERENCES)) and not valid_line(case):
+    # Only bare quantity exercises omit all document identity fields.
+    document = any(k in case for k in (*RECEIPT_LINK_FIELDS, "linked", *INVOICE_REFERENCES))
+    if document and not valid_line(case):
         errors.append("document_link")
         if not invoice_references_match(case):
             errors.append("invoice_reference")
-    # Minimal quantity-only examples omit document metadata. A document
-    # submission must identify its invoice before it can confirm a match.
-    if any(k in case for k in ("invoice", "po", "item")) and not identifier(case.get("invoice")):
+    if document and not identifier(case.get("invoice")):
         errors.append("invalid_invoice")
     if not identifier(case.get("case_id")) or not all(map(quantity, (ordered, billed))):
         errors.append("invalid_header")
@@ -108,7 +108,7 @@ def match(case):
     excluded = conflicts | unlinked | ambiguous
     known = [next(iter(v)) for key, v in by_id.items() if key not in excluded]
     observed = sum(known) if known or not errors else None
-    if "document_link" in errors:
+    if "document_link" in errors or "invalid_invoice" in errors:
         # An unlinked page supplies evidence IDs but no subtotal for this invoice.
         observed = None
     received = None if errors else observed

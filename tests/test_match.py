@@ -35,8 +35,21 @@ class Matching(unittest.TestCase):
             result = match(dict(self.source, **fields))
             self.assert_unknown(result)
             self.assertIn("invalid_invoice", result["reasons"])
-        self.assertEqual(match(dict(self.source, invoice="7"))["decision"], "MATCHED")
+        self.assertEqual(match(dict(self.source, invoice="7", po="P", item="A"))["decision"], "MATCHED")
         self.assertEqual(match(self.source)["decision"], "MATCHED")
+
+    def test_partial_document_identity_cannot_confirm_or_supply_a_subtotal(self):
+        line = dict(po="P", item="A", invoice="7")
+        for size in (1, 2):
+            for keys in itertools.combinations(line, size):
+                for complete in (True, False):
+                    with self.subTest(keys=keys, complete=complete):
+                        case = dict(self.source, complete=complete, **{k: line[k] for k in keys})
+                        result = match(case)
+                        self.assert_unknown(result)
+                        self.assertIsNone(result["observed"])
+                        self.assertEqual(result["evidence_ids"], ["A9"])
+                        self.assertEqual(result["action"], "원자료 확인" if complete else "입고 내역 재조회")
 
     def test_incomplete_line_or_non_boolean_link_cannot_confirm_totals(self):
         case = dict(self.source, invoice="I", po="P", item="A")

@@ -57,7 +57,7 @@ The demo, JSON output and evaluation are read-only. Individual exceptions persis
 
 The replay simulates an earlier reader in a temporary database. For an existing review, the comparison lasts while the latest input stays the same, including its sequence number. Reordering receipts is allowed. A new input starts a fresh comparison. Intermediate decisions and rule versions are not tracked.
 
-**Two timeouts, one repeated request.** In the [last replay](evidence/retry.txt), the buyer records the same request at 80 and 90 observed units. Each immediate resend leaves the count unchanged. The completed query confirms 90 units and a shortage of ten. One review shows the two earlier requests under their original sequence numbers.
+**Two timeouts, one repeated request.** In the [third replay](evidence/retry.txt), the buyer records the same request at 80 and 90 observed units. Each immediate resend leaves the count unchanged. The completed query confirms 90 units and a shortage of ten. One review shows the two earlier requests under their original sequence numbers.
 
 The review compares each new note with the last saved action, text and source sequence. Identical consecutive entries for one sequence count once. Without sequence numbers, the tool can only compare the action and text. Earlier notes without a number stay unassigned and display “조회 미상” once numbering starts.
 
@@ -69,7 +69,11 @@ The order and receipt page may omit the `invoice` field. If present, it must mat
 
 Run `python3 -m unittest tests.test_catalog -v` to [replay a collision](tests/test_catalog.py) in a temporary copy. Adding a second K01 with equal quantities previously replaced a source-verification decision with a match. The CLI now rejects the duplicate and preserves the original review and note.
 
-**Review identity.** A saved review needs a case ID, invoice ID, purchase order ID and item. Each must be a nonempty printable string without surrounding whitespace. This one-line exercise binds a stored scenario and invoice to a single purchase order and item. A different line needs a separate scenario. Numeric `7` cannot access notes for string `"7"`. If a legacy record's original or latest input disagrees with the storage key, the write is rejected without exposing its notes. No historical data is rewritten to guess which invoice owns it. Quantity-only tests that omit all document metadata still run without opening a review.
+**Review identity.** A saved review needs a case ID, invoice ID, purchase order ID and item. Each must be a nonempty printable string without surrounding whitespace. This one-line exercise binds a stored scenario and invoice to a single purchase order and item. A different line needs a separate scenario. Numeric `7` cannot access notes for string `"7"`. If a legacy record's original or latest input disagrees with the storage key, the write is rejected without exposing its notes. No historical data is rewritten to guess which invoice owns it.
+
+**A missing purchase order and item.** In the last part of `python3 examples/retry.py`, a 100-unit receipt carries only the invoice ID. The [previous loader](evidence/before-missing-line.txt) filled in PO-17 and A, displayed the existing note and replaced a 20-unit shortage with a match. The [current replay](evidence/retry.txt) leaves the amounts unknown and rejects the write with exit status 2. Restoring the two fields allows a match.
+
+Both CLI catalogs now specify `po`, `invoice` and `item` explicitly. The Python matcher still accepts quantity-only exercises with no document metadata. Providing even an invoice ID requires the full line. A valid-looking but incorrect source identifier still needs independent verification.
 
 The optional `snapshot_seq` is a nonnegative integer assigned by the source in snapshot order for each scenario and invoice. Once numbering starts, older, unnumbered and conflicting same-number submissions exit with status 2. Replaying identical inputs, including reordered rows, is allowed. SQLite stores the latest numbered input even for a first-time match so that a late exception cannot open a review. With no numbering, arrival order still applies. Read-only commands such as `--json` inspect the supplied data without consulting stored history.
 

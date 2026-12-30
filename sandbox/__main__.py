@@ -34,8 +34,9 @@ def describe(case, result):
 
 def show(record):
     case, result = record["source"], record["result"]
+    line = {key: case.get(key) or "미상" for key in ("po", "invoice", "item")}
     print("{case_id} | {po} · {invoice} · {item} | 발주 {ordered} · 청구 {billed}".format(
-        **{"ordered": None, "billed": None, **case}))
+        **{"ordered": None, "billed": None, **case, **line}))
     summary, reasons = describe(case, result)
     print(summary, "→", result["action"])
     if reasons:
