@@ -58,7 +58,7 @@ The demo, JSON output and evaluation are read-only. Individual exceptions persis
 
 The replay simulates an earlier reader in a temporary database. For an existing review, the comparison lasts while the latest input stays the same, including its sequence number. Reordering receipts is allowed. A new input starts a fresh comparison. Intermediate decisions and rule versions are not tracked.
 
-**Two timeouts, one repeated request.** In the [third replay](evidence/retry.txt), the buyer records the same request at 80 and 90 observed units. Each immediate resend leaves the count unchanged. The completed query confirms 90 units and a shortage of ten. One review shows the two earlier requests under their original sequence numbers.
+**Two timeouts, one repeated request.** In the [third replay](evidence/retry.txt), the buyer asks twice for a missing page, first at 80 and then at 90 observed units. Each immediate resend leaves the note count unchanged. A later page adds five units on G2, confirming 95 and a shortage of five. The [earlier review](evidence/before-numbered-notes.txt) kept both requests but lost the middle observation. The review now shows G1 and the original 80 and 90 units beside the respective requests. A receipt ID records what was visible at the time, even if the buyer still needed to verify its quantity.
 
 **What if the receipt page has no sequence number?** The [earlier run](evidence/before-unnumbered-notes.txt) lost the second request because the action and wording were identical. The [current replay](evidence/retry.txt) saves two notes in one review and displays the receipt IDs and observed units at the time of each request. Resending either request immediately leaves the count unchanged.
 

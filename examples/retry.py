@@ -164,6 +164,8 @@ def check_repeated_note(work, initial, *, numbered=True):
     completed = dict(source, receipts=[dict(id="G1", qty=90)])
     if numbered:
         completed["snapshot_seq"] = 2
+        # The middle observation must still be visible after a later receipt.
+        completed["receipts"].append(dict(id="G2", qty=5))
     page.write_text(json.dumps(completed), encoding="utf8")
     print(subprocess.check_output(command, cwd=work, encoding="utf8"), end="")
 

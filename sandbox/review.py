@@ -136,13 +136,12 @@ def review(path, case, result, note=None):
             entry = dict(action=result["action"], memo=note)
             if "snapshot_seq" in case:
                 entry["snapshot_seq"] = case["snapshot_seq"]
-            # Legacy unnumbered notes have only the action and memo. Compare
-            # them as written and never fill in observations retroactively.
+            # Older notes may lack observations. Compare the request fields
+            # and never infer missing evidence from a later receipt page.
             repeated = notes and all(notes[-1].get(k) == entry.get(k)
                                      for k in ("action", "memo", "snapshot_seq"))
             if changed_since_note or not repeated:
-                if "snapshot_seq" not in case:
-                    entry.update(observed=result["observed"], evidence_ids=result["evidence_ids"])
+                entry.update(observed=result["observed"], evidence_ids=result["evidence_ids"])
                 notes.append(entry)
                 db.execute("UPDATE reviews SET notes=? WHERE scenario=? AND invoice=?",
                            (json.dumps(notes, ensure_ascii=False), *key))
