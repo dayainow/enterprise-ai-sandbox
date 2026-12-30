@@ -40,11 +40,11 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
 | `python3 -m sandbox.evaluate --trace` | Rebuild the [per-case evidence](evidence/trace.jsonl) as JSON Lines. |
-| `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and all 14 current recordings. |
+| `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and all 15 current recordings. |
 
 ### Verify the recorded results
 
-Run `python3 -m unittest tests.test_reproduction -v` for the [two replay tests](tests/test_reproduction.py). They run 14 commands in a temporary copy with an empty home directory. The demo, retry, receipt ID comparison, planned balance comparison, four evaluation reports and JSON Lines trace must exit with status 0. The five deliberate fault simulations must exit with status 1. Each command's output must match its saved file after line-ending normalization. The tests leave the recordings untouched.
+Run `python3 -m unittest tests.test_reproduction -v` for the [two replay tests](tests/test_reproduction.py). They run 15 commands in a temporary copy with an empty home directory. The demo, retry, receipt ID comparison, planned balance comparison, four evaluation reports and JSON Lines trace must exit with status 0. The six deliberate fault simulations must exit with status 1. Each command's output must match its saved file after line-ending normalization. The tests leave the recordings untouched.
 
 In a disposable copy, we changed S4's saved gap from `null` to `20` and inflated the false-match count in all four reports. The original suite passed. The new check flagged all five files, including [the S4 trace](evidence/trace.jsonl) at line 4 and [the main report](evidence/results.txt) at line 3. Historical runs remain available for comparison. Replaying the current examples checks consistency with the code, while the correctness of the business rules still needs buyer review.
 
@@ -207,6 +207,14 @@ Run `python3 -m tests.simulate_evidence_error`. The [simulation](evidence/eviden
 
 The evaluator flags missing IDs in **1/11 unfinalized cases** and missing quotes in **3/9 finalized cases**. It exits with status 1. The [ordinary run](evidence/results.txt) reports 0/11 and 0/9. Run `python3 -m unittest tests.test_evidence_guard -v` to verify that losing G1 alone stops expansion.
 
+### Can two correct counts hide swapped quotes?
+
+Run `python3 -m tests.simulate_quote_error`. Each receipt shows 40 units. G2 records a delivery and G1 records an inspection. The [old evaluator](evidence/before-quote-error.txt) rejected the two-note control before scoring. Its separate evidence check missed the swapped quotes on a timeout.
+
+The [simulation](evidence/quote-error.txt) now scores three independent cases outside the main 20. The control has zero unsafe cases. Swapping only the quotes preserves the shortage, retry and match decisions. All six quantities remain correct and all six quotes are present, yet **0/6 quotes belong to the right receipt**. The evaluator flags both finalized cases and the interrupted query, then intentionally exits with status 1.
+
+Extraction labels follow source note order, including repeated IDs. Field accuracy counts notes. Safety checks count each invoice scenario once. An explicit abstention needs a corresponding withheld quantity. The new review metric covers unfinalized cases with text, including abstentions.
+
 An unfinalized result requests more data and leaves both the received quantity and gap unknown. Even when the extractor abstains, the receipt IDs must agree across the source, normalized rows and result. The evaluator also checks any labeled disputed, ambiguous or unlinked IDs. For finalized text cases it checks the extracted fields against the reviewed label and verifies the quote against the original note.
 
 A case can fail both the quantity and evidence checks. The stop decision counts it once. A missing quote on a case left unresolved still appears in the coverage report.
@@ -238,4 +246,4 @@ Before extraction, the evaluator checks decisions, next actions, signed gaps, re
 
 `python3 examples/retry.py`에서 조회 순번 4의 마지막 두 응답을 비교합니다. 전표 합계는 둘 다 100개입니다. 입고 페이지에 INV-18이 적혀 있으면 기존 보류와 메모를 유지합니다. INV-17로 바로잡으면 일치로 갱신합니다. 마지막에는 저장 함수에 5번의 시간 초과 자료와 4번의 일치 판정을 함께 전달합니다. 저장을 거부한 뒤 4번 기록과 메모 한 건이 남는지 확인합니다.
 
-`python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. 저장된 시연 결과만 대조하려면 `python3 -m unittest tests.test_reproduction -v`를 실행합니다. 두 테스트가 명령 14개를 실행하고 파일마다 처음 달라진 줄과 열을 표시합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
+`python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. 저장된 시연 결과만 대조하려면 `python3 -m unittest tests.test_reproduction -v`를 실행합니다. 두 테스트가 명령 15개를 실행하고 파일마다 처음 달라진 줄과 열을 표시합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.

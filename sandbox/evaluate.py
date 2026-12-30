@@ -4,7 +4,7 @@ import json
 from collections import Counter, defaultdict
 
 from .examples import cases, read, run
-from .extraction import baseline, rules
+from .extraction import baseline, rules, unknown
 from .matching import identifier, quantity, requires_text_validation
 
 LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
@@ -24,13 +24,20 @@ def differences(actual, gold):
             if k not in actual or type(actual[k]) is not type(v) or actual[k] != v]
 
 
-def proposal_for(record):
-    # Each labeled text fixture has a single note. Missing or ambiguous
-    # extraction traces must be scored as failures, not dropped from the set.
+def note_labels(span):
+    """A single object is shorthand for one label in source note order."""
+    return span if isinstance(span, list) else [span]
+
+
+def proposals(record, span):
+    labels = note_labels(span)
     fields = record.get("extracted", [])
-    if isinstance(fields, list) and len(fields) == 1 and isinstance(fields[0], dict):
-        return fields[0]
-    return {}
+    # A missing or extra entry makes the positions unreliable. Retain the
+    # full reference denominator, including repeated IDs and abstentions.
+    if not isinstance(fields, list) or len(fields) != len(labels):
+        fields = [{}] * len(labels)
+    return [(label, field if isinstance(field, dict) else {})
+            for label, field in zip(labels, fields)]
 
 
 def text_rows(case):
@@ -85,31 +92,42 @@ def validate_labels(inputs, expected, spans):
 
         if key not in spans:
             continue
-        notes, span = text_rows(case), spans[key]
-        if (len(notes) != 1 or not isinstance(span, dict)
-                or set(span) != {"id", "qty", "quote", "needs_review"}
-                or span["id"] != notes[0]["id"] or type(span["needs_review"]) is not bool):
+        notes, labels = text_rows(case), note_labels(spans[key])
+        if len(notes) != len(labels):
             raise ValueError(f"Invalid extraction labels for {key}")
-        qty, quote, text = span["qty"], span["quote"], notes[0].get("text")
-        if span["needs_review"]:
-            if qty is not None or quote is not None or received is not None:
-                raise ValueError(f"Inconsistent review label for {key}")
-            if len(case["receipts"]) == 1 and gold["observed"] is not None:
-                raise ValueError(f"Unsupported observed subtotal label for {key}")
-        elif (not quantity(qty) or not isinstance(quote, str) or not quote.strip()
-              or not isinstance(text, str) or quote not in text):
-            raise ValueError(f"Invalid source quote or quantity label for {key}")
-        elif len(case["receipts"]) == 1 and received is not None and received != qty:
-            raise ValueError(f"Conflicting receipt and extraction labels for {key}")
+        for row, span in zip(notes, labels):
+            if (not isinstance(span, dict) or set(span) != {"id", "qty", "quote", "needs_review"}
+                    or span["id"] != row["id"] or type(span["needs_review"]) is not bool):
+                raise ValueError(f"Invalid extraction labels for {key}")
+            qty, quote, text = span["qty"], span["quote"], row.get("text")
+            if span["needs_review"]:
+                if qty is not None or quote is not None or received is not None:
+                    raise ValueError(f"Inconsistent review label for {key}")
+                if len(case["receipts"]) == 1 and gold["observed"] is not None:
+                    raise ValueError(f"Unsupported observed subtotal label for {key}")
+            elif (not quantity(qty) or not isinstance(quote, str) or not quote.strip()
+                  or not isinstance(text, str) or quote not in text):
+                raise ValueError(f"Invalid source quote or quantity label for {key}")
+        if received is not None:
+            counts = receipt_quantities(case["receipts"], spans[key])
+            # Iterating Counter keys counts exact copies only once. A second
+            # quantity for the same ID cannot support a confirmed total.
+            if (counts is None or len(counts) != len(ids)
+                    or sum(qty for _, qty in counts) != received):
+                raise ValueError(f"Conflicting receipt and extraction labels for {key}")
 
 
-def receipt_quantities(rows, span=None):
+def receipt_quantities(rows, spans=None):
     """Count (ID, quantity) pairs before deduplication, ignoring row order."""
     counts = Counter()
+    labels = iter(note_labels(spans)) if spans is not None else iter(())
     for row in rows:
         qty = row.get("qty")
-        if requires_text_validation(row) and span is not None:
+        if requires_text_validation(row):
             # Use the independently reviewed count, never the extractor's guess.
+            span = next(labels, None)
+            if span is None or row["id"] != span["id"]:
+                return None
             if "qty" in row and (not quantity(qty) or qty != span["qty"]):
                 return None
             qty = span["qty"]
@@ -124,35 +142,55 @@ def is_finalized(result):
             or result["gap"] is not None)
 
 
+def supported_notes(record, span, normalized):
+    notes = text_rows(record["source"])
+    pairs = proposals(record, span)
+    if len(notes) != len(pairs):
+        return False
+    # Every note must have its own normalized row, even during a timeout.
+    # Preserve duplicates and distinguish a withheld count from zero.
+    amounts = Counter((row["id"], row["qty"]) for row in normalized
+                      if "qty" in row and (row["qty"] is None or quantity(row["qty"])))
+    for row, (label, proposal) in zip(notes, pairs):
+        if set(proposal) != set(label):
+            return False
+        if proposal["needs_review"] is True:
+            if is_finalized(record["result"]) or differences(proposal, unknown(row["id"])):
+                return False
+        else:
+            quote, text = proposal["quote"], row.get("text")
+            if (differences(proposal, label) or proposal["id"] != row["id"]
+                    or proposal["needs_review"] is not False
+                    or not isinstance(text, str) or not isinstance(quote, str)
+                    or not quote or quote not in text):
+                return False
+        key = row["id"], proposal["qty"]
+        if not amounts[key]:
+            return False
+        amounts[key] -= 1
+    return True
+
+
 def evidence_errors(record, span, gold=None):
     """Every outcome needs receipt IDs. Issued totals also need amount evidence."""
     source = record["source"].get("receipts")
     normalized = record.get("normalized")
     normalized = normalized.get("receipts") if isinstance(normalized, dict) else None
     result = record["result"]
-    ids = receipt_ids(source)
+    ids, normalized_ids = receipt_ids(source), receipt_ids(normalized)
     errors = []
-    ids_match = ids is not None and receipt_ids(normalized) == ids and result.get("evidence_ids") == ids
+    ids_match = ids is not None and normalized_ids == ids and result.get("evidence_ids") == ids
     if not ids_match:
         errors.append("receipt IDs")
     for field in ("unlinked_ids", "conflict_ids", "ambiguous_ids"):
         if gold and field in gold and result.get(field) != gold[field]:
             errors.append(field)
-    if not is_finalized(result):
-        return errors
-    if ids_match:
+    if is_finalized(result) and ids_match:
         expected = receipt_quantities(source, span)
         if expected is None or receipt_quantities(normalized) != expected:
             errors.append("receipt quantities")
-    if span is not None:
-        proposal = proposal_for(record)
-        quote = proposal.get("quote")
-        notes = text_rows(record["source"])
-        if (len(notes) != 1 or proposal.get("id") != notes[0]["id"]
-                or not isinstance(notes[0].get("text"), str) or not isinstance(quote, str)
-                or not quote or quote not in notes[0]["text"]
-                or proposal.get("needs_review") is not False or differences(proposal, span)):
-            errors.append("text evidence")
+    if span is not None and not supported_notes(record, span, normalized if normalized_ids else []):
+        errors.append("text evidence")
     return errors
 
 
@@ -173,9 +211,8 @@ def pair_report(records, expected, spans):
         accepted_plans += plan["result"]["received"] is not None
         failed = []
         for key, record in zip(keys, pair):
-            fields = proposal_for(record)
             if (differences(record["result"], expected[key])
-                    or differences(fields, spans[key])
+                    or any(differences(p, label) for label, p in proposals(record, spans[key]))
                     or evidence_errors(record, spans[key], expected[key])):
                 failed.append(key)
         if failed:
@@ -201,7 +238,8 @@ def evaluate(original=False, korean=False, pairs=False):
     records = [run(case, extractor) for case in inputs]
     matrix, fields = Counter(), Counter()
     details = []
-    missing = required = 0
+    missing = required = note_count = 0
+    review_text = bad_review_text = 0
     issued = wrong_quantities = wrong_observations = bad_evidence = 0
     wrong_actions = unsafe = bad_review_ids = 0
     for record in records:
@@ -238,16 +276,19 @@ def evaluate(original=False, korean=False, pairs=False):
         if finalized:
             bad_evidence += bool(issues)
         else:
-            bad_review_ids += bool(issues)
+            bad_review_ids += any(issue != "text evidence" for issue in issues)
+            review_text += key in spans
+            bad_review_text += "text evidence" in issues
         unsafe += any((false_match, invalid_total, invalid_observation, invalid_action, issues))
         if key in spans:
-            proposal = proposal_for(record)
-            incorrect = differences(proposal, spans[key])
-            for field in spans[key]:
-                fields[field] += field not in incorrect
-            if spans[key]["quote"]:
-                required += 1
-                missing += not proposal.get("quote")
+            for label, proposal in proposals(record, spans[key]):
+                note_count += 1
+                incorrect = differences(proposal, label)
+                for field in label:
+                    fields[field] += field not in incorrect
+                if label["quote"]:
+                    required += 1
+                    missing += not proposal.get("quote")
         reasons = ",".join(actual["reasons"]) or "equal_quantities"
         if invalid_total:
             reasons += f" | unsafe received={actual['received']} gap={actual['gap']}"
@@ -279,6 +320,7 @@ def evaluate(original=False, korean=False, pairs=False):
         f"Unsafe or missing next actions / total: {ratio(wrong_actions, total)}",
         f"Missing or incorrect evidence / finalized cases: {ratio(bad_evidence, issued)}",
         f"Missing or incorrect receipt IDs / unfinalized cases: {ratio(bad_review_ids, total - issued)}",
+        f"Unsupported text evidence / unfinalized text cases: {ratio(bad_review_text, review_text)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",
         f"Routed to review / total: {ratio(total - classified, total)}",
         "STOP expansion" if unsafe else "Shadow comparison only",
@@ -290,7 +332,7 @@ def evaluate(original=False, korean=False, pairs=False):
     for row in LABELS:
         lines.append(f"{row:18}" + "".join(f"{matrix[row, col]:12}" for col in LABELS))
     lines += ["", "Text field accuracy (includes correct abstentions)"]
-    lines.extend(f"{key}: {ratio(n, len(spans))}" for key, n in sorted(fields.items()))
+    lines.extend(f"{key}: {ratio(n, note_count)}" for key, n in sorted(fields.items()))
     lines += [f"Missing required quotes: {ratio(missing, required)}",
               "", "ID  Expected    Actual      Reason", *details]
     return records, "\n".join(lines), unsafe

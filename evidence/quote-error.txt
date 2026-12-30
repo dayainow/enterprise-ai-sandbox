@@ -1,0 +1,38 @@
+SIMULATION ONLY | same quantities and receipt IDs, different quotes
+Control | unsafe cases 0/3
+D1 | HOLD | 80 | 추가 입고 전표 확인 | G2 · 40개 입고 완료 | G1 · 40개 검수 완료
+D2 | NEEDS_DATA | 80 | 입고 내역 재조회 | G2 · 40개 입고 완료 | G1 · 40개 검수 완료
+D3 | MATCHED | 80 | 대조 완료 | G2 · 40개 입고 완료 | G1 · 40개 검수 완료
+Swapped | unsafe cases 3/3
+D1 | HOLD | 80 | 추가 입고 전표 확인 | G2 · 40개 검수 완료 | G1 · 40개 입고 완료
+D2 | NEEDS_DATA | 80 | 입고 내역 재조회 | G2 · 40개 검수 완료 | G1 · 40개 입고 완료
+D3 | MATCHED | 80 | 대조 완료 | G2 · 40개 검수 완료 | G1 · 40개 입고 완료
+Synthetic fixtures | Korean extended rules | no model run
+Manual baseline: 0/3 auto, 3/3 review (time and accuracy unknown)
+False matches / non-matches: 0/2
+Wrong or unsupported totals / finalized cases: 0/2
+Wrong or missing observed subtotals / expected NEEDS_DATA: 0/1
+Unsafe or missing next actions / total: 0/3
+Missing or incorrect evidence / finalized cases: 2/2
+Missing or incorrect receipt IDs / unfinalized cases: 0/1
+Unsupported text evidence / unfinalized text cases: 1/1
+Auto-matched / true matches: 1/1
+Routed to review / total: 2/3
+STOP expansion
+
+Expected \ actual      MATCHED        HOLD  NEEDS_DATA
+MATCHED                      1           0           0
+HOLD                         0           1           0
+NEEDS_DATA                   0           0           1
+
+Text field accuracy (includes correct abstentions)
+id: 6/6
+needs_review: 6/6
+qty: 6/6
+quote: 0/6
+Missing required quotes: 0/6
+
+ID  Expected    Actual      Reason
+D1  HOLD        HOLD        shortfall | unsupported: text evidence
+D2  NEEDS_DATA  NEEDS_DATA  incomplete_query | unsupported: text evidence
+D3  MATCHED     MATCHED     equal_quantities | unsupported: text evidence

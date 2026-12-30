@@ -9,6 +9,7 @@ Wrong or missing observed subtotals / expected NEEDS_DATA: 0/11
 Unsafe or missing next actions / total: 0/20
 Missing or incorrect evidence / finalized cases: 2/9
 Missing or incorrect receipt IDs / unfinalized cases: 0/11
+Unsupported text evidence / unfinalized text cases: 0/4
 Auto-matched / true matches: 4/4
 Routed to review / total: 16/20
 STOP expansion

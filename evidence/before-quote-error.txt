@@ -1,0 +1,6 @@
+Before | synthetic split receipts
+Clean control rejected before scoring | Invalid extraction labels for D1
+D2 | direct evidence check only | NEEDS_DATA 80
+G2 40개 입고 완료 -> 40개 검수 완료
+G1 40개 검수 완료 -> 40개 입고 완료
+Evidence errors reported for D2 | []

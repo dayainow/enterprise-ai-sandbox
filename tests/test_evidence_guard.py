@@ -4,9 +4,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sandbox.evaluate import evaluate, evidence_errors
+from sandbox.evaluate import evaluate, evidence_errors, validate_labels
 from sandbox.examples import run
+from sandbox.extraction import unknown
 from tests.simulate_evidence_error import lose_partial_ids
+from tests.simulate_quote_error import drill, fixtures, swap_quotes
 from tests.simulate_receipt_error import swap_quantities
 
 
@@ -140,6 +142,74 @@ class EvidenceGuard(unittest.TestCase):
         _, report, unsafe = self.score(record)
         self.assertEqual(unsafe, 1)
         self.assertIn("Missing required quotes: 1/1", report)
+
+    def test_swapped_quotes_fail_even_on_timeout_with_unchanged_amounts(self):
+        clean, report, unsafe = drill()
+        self.assertEqual(unsafe, 0)
+        self.assertIn("quote: 6/6", report)
+        with patch("sandbox.examples.normalize", swap_quotes):
+            swapped, report, unsafe = drill()
+        self.assertEqual(unsafe, 3)
+        for before, after in zip(clean, swapped):
+            self.assertEqual(before["result"], after["result"])
+            self.assertEqual(before["normalized"], after["normalized"])
+        self.assertIn("Missing or incorrect evidence / finalized cases: 2/2", report)
+        self.assertIn("Unsupported text evidence / unfinalized text cases: 1/1", report)
+        self.assertIn("Missing or incorrect receipt IDs / unfinalized cases: 0/1", report)
+        self.assertIn("quote: 0/6", report)
+        self.assertIn("Missing required quotes: 0/6", report)
+        self.assertIn("STOP expansion", report)
+
+    def test_multi_note_reference_must_fit_each_source_and_total(self):
+        inputs, gold, labels = fixtures()
+        a, b = labels["D1"]
+        for bad in ([a], [b, a], [a, a], [a, b, b], [a, dict(b, qty=41)],
+                    [a, dict(b, quote=a["quote"])]):
+            with self.subTest(labels=bad), self.assertRaisesRegex(ValueError, "D1"):
+                validate_labels(inputs, gold, dict(labels, D1=bad))
+
+    def test_timeout_cannot_hide_a_missing_or_misaligned_trace(self):
+        inputs, gold, labels = fixtures()
+        self.case, self.gold, self.spans = inputs[1], {"D2": gold["D2"]}, {"D2": labels["D2"]}
+        record = run(self.case)
+        a, b = record["extracted"]
+        for bad in ([a], [b, a], [a, b, b], [a, None], [unknown(a["id"]), b]):
+            with self.subTest(trace=bad):
+                _, report, unsafe = self.score(dict(record, extracted=bad))
+                self.assertEqual(unsafe, 1)
+                self.assertIn("Unsupported text evidence / unfinalized text cases: 1/1", report)
+                self.assertIn("STOP expansion", report)
+
+    def test_source_order_binds_text_between_numeric_and_repeated_receipts(self):
+        x = self.case["receipts"][0]
+        y = dict(id="Y", text="4개 검수 완료")
+        self.case.update(receipts=[y, dict(id="Z", qty=3), x, y], ordered=22, billed=22)
+        self.gold["new"].update(received=22, evidence_ids=["X", "Y", "Z"])
+        label = dict(id="Y", qty=4, quote=y["text"], needs_review=False)
+        self.spans["new"] = [label, self.spans["new"], label]
+        record = run(self.case)
+        record["normalized"]["receipts"].reverse()
+        _, report, unsafe = self.score(record)
+        self.assertEqual(unsafe, 0)
+        self.assertIn("quote: 3/3", report)
+        record["normalized"]["receipts"].pop()
+        self.assertEqual(self.score(record)[2], 1)
+
+    def test_timeout_quote_must_support_its_own_normalized_count(self):
+        self.case.update(complete=False, receipts=[dict(id="Y", text="4개 검수 완료"),
+                                                   dict(id="X", text="11개 입고 완료")])
+        self.spans["new"] = [dict(id="Y", qty=4, quote="4개 검수 완료", needs_review=False),
+                             dict(id="X", qty=11, quote="11개 입고 완료", needs_review=False)]
+        self.gold["new"].update(decision="NEEDS_DATA", observed=15, received=None, gap=None,
+                                evidence_ids=["X", "Y"], action="입고 내역 재조회")
+        record = run(self.case)
+        self.assertEqual(self.score(record)[2], 0)
+        first, second = record["normalized"]["receipts"]
+        first["qty"], second["qty"] = second["qty"], first["qty"]
+        _, report, unsafe = self.score(record)
+        self.assertEqual(unsafe, 1)
+        self.assertIn("Wrong or missing observed subtotals / expected NEEDS_DATA: 0/1", report)
+        self.assertIn("Unsupported text evidence / unfinalized text cases: 1/1", report)
 
     def test_source_check_is_independent_of_quote_label(self):
         record = run(self.case)
