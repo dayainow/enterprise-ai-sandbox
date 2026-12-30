@@ -1,9 +1,9 @@
-"""Compare receipt identities and evidence in two read-only drills."""
+"""Compare receipt identities, evidence and quote attribution without saving reviews."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sandbox.__main__ import describe
+from sandbox.__main__ import describe, show
 from sandbox.examples import run
 from sandbox.matching import match
 
@@ -39,6 +39,16 @@ def compare_evidence():
         print(label, "|", describe(case, result)[0], "→", result["action"])
 
 
+def compare_quotes():
+    print("전표별 인용 시험 · 입력 순서 G2, G1 · 두 번째 사례에 G2 취소 추가")
+    order = dict(po="PO-17", invoice="INV-17", item="A", ordered=100, billed=100, complete=True)
+    rows = [dict(id="G2", text="20개 입고 완료"), dict(id="G1", text="80개 검수 완료")]
+    show(run(dict(order, case_id="Q1", receipts=rows)))
+    cancellation = dict(id="G2", text="20개 입고 완료 취소")
+    show(run(dict(order, case_id="Q2", receipts=rows + [cancellation])))
+
+
 if __name__ == "__main__":
     compare()
     compare_evidence()
+    compare_quotes()

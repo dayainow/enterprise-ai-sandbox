@@ -14,7 +14,7 @@ The [recorded run](evidence/demo.txt) includes these lines in order.
 G1 | 입고 80 · 20개 부족 | HOLD → 추가 입고 전표 확인
 G1 | 관측 80 · 확정 입고 및 차이 미정 | NEEDS_DATA → 입고 내역 재조회
 G1, G2 | 입고 100 · 차이 0 | MATCHED → 대조 완료
-원문 | 80개 검수 완료
+원문 | K1 · 80개 검수 완료
 ```
 
 A complete query establishes the 20-unit shortfall in S1. A timeout leaves the confirmed quantity and gap unknown. Only a complete three-way match enters the matched bucket. All data is synthetic. This offline experiment covers one item, uses narrow Korean patterns and never initiates payment. No generative model has been evaluated.
@@ -26,7 +26,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S1` | Read three documents and open one local review. |
 | `python3 -m sandbox S1 --note "창고에 전표 요청"` | Accept the suggested follow-up and record a note. Re-run S1 to check persistence. |
 | `python3 examples/retry.py` | Replay a late match, a missing invoice ID and a conflicting item before a successful retry. [Recorded CLI and database results](evidence/retry.txt) |
-| `python3 examples/receipt_ids.py` | Compare similar receipt IDs, then test unverified text against a numeric quantity. [Recorded decisions](evidence/receipt-ids.txt) |
+| `python3 examples/receipt_ids.py` | Check similar IDs, unverified quantities and which receipt each quote belongs to. [Recorded decisions](evidence/receipt-ids.txt) |
 | `python3 -m sandbox S4 --json` | Compare observed 80 with null received and gap after a timeout. |
 | `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
@@ -84,7 +84,9 @@ The [extractor](sandbox/extraction.py) receives only a receipt ID and text. It p
 
 **Which Python entry point should process a receipt?** Use `sandbox.examples.run(case)` for raw inputs. A row carrying `text`, `quote` or `needs_review` needs the original text. Any supplied quantity and quote must agree with the validated extraction. A review flag, if present, must be the boolean `false` to confirm the amount. Plain numeric rows still work. The low-level `match(case)` accepts normalized quantities and excludes rows that still carry any of these three fields.
 
-The second half of `python3 examples/receipt_ids.py` fixes G1 at 80 and G2 at 20. [Before the check](evidence/before-receipt-evidence.txt), calling the matcher directly counted a canceled G2. The normal path already rejected that cancellation, but accepted a quote without its source, a pending review and an inconsistent quote. [Now](evidence/receipt-ids.txt) all four failures leave only the independent 80 visible. The control with supporting text still matches. This separate drill cannot detect a source that has already stripped every indication of text evidence.
+The evidence drill in `python3 examples/receipt_ids.py` fixes G1 at 80 and G2 at 20. [Before the check](evidence/before-receipt-evidence.txt), calling the matcher directly counted a canceled G2. The normal path already rejected that cancellation, but accepted a quote without its source, a pending review and an inconsistent quote. [Now](evidence/receipt-ids.txt) all four failures leave only the independent 80 visible. The control with supporting text still matches. This separate drill cannot detect a source that has already stripped every indication of text evidence.
+
+**Which receipt accounts for the 20 units?** In Q1 the notes arrive in reverse ID order. The [earlier display](evidence/before-receipt-quotes.txt) listed G1 first but printed G2’s quote first without an ID. [Each quote now names its receipt](evidence/receipt-ids.txt). Q2 adds a cancellation for G2. The buyer can see both G2 notes and the `합계 제외` label on the disputed completion. Only G1's 80 units remain observable. These two CLI examples are separate from the scored cases.
 
 **Interview question** — Why keep two exception states? Assigning the visible subtotal to the confirmed total would send S4 to the warehouse for a presumed shortage. Retrying the data source first avoids that inference. C6 goes further. Even an apparently exact total stays unresolved when the query is incomplete.
 

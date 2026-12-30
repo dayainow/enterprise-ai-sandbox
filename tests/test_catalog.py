@@ -131,10 +131,41 @@ class CatalogSelection(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("관측 11 · 확정 입고 및 차이 미정 | NEEDS_DATA", proc.stdout)
         self.assertIn("원문 확인 필요 | F1 · 원문 없음", proc.stdout)
-        self.assertIn("미검증 인용 | 6개 입고 완료", proc.stdout)
-        self.assertIn("원문 | 11개 검수 완료", proc.stdout)
-        self.assertNotIn("원문 | 6개 입고 완료", proc.stdout)
+        self.assertIn("미검증 인용 | F1 · 6개 입고 완료", proc.stdout)
+        self.assertIn("원문 | F2 · 11개 검수 완료", proc.stdout)
+        self.assertNotIn("원문 | F1", proc.stdout)
         self.assertIn("원자료 확인 → F1 원문 요청", self.cli("EVIDENCE").stdout)
+
+    def test_quotes_follow_source_ids_even_when_receipts_are_reordered(self):
+        rows = [dict(id="Z", text="7개 입고 완료"), dict(id="M", qty=2),
+                dict(id="A", text="31개 검수 완료")]
+        case = dict(po="P", invoice="I", item="A", ordered=40, billed=40, complete=True)
+        self.add(dict(case, case_id="ZA", receipts=rows),
+                 dict(case, case_id="AZ", receipts=rows[::-1]))
+        quotes = ["원문 | Z · 7개 입고 완료", "원문 | A · 31개 검수 완료"]
+        for key, expected in (("ZA", quotes), ("AZ", quotes[::-1])):
+            proc = self.cli(key)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("A, M, Z | 입고 40 · 차이 0 | MATCHED", proc.stdout)
+            self.assertEqual(proc.stdout.splitlines()[2:], expected)
+
+    def test_readable_quote_can_be_excluded_from_the_observed_quantity(self):
+        case = dict(po="P", invoice="I", item="A", ordered=38, billed=38, complete=True)
+        rows = [dict(id="R", text="7개 입고 완료"), dict(id="S", text="31개 검수 완료")]
+        self.add(dict(case, case_id="CANCEL", receipts=rows + [dict(id="R", text="7개 입고 완료 취소")]),
+                 dict(case, case_id="ITEM", receipts=[dict(rows[0], item="B"), rows[1]]),
+                 dict(case, case_id="UNCLEAR", receipts=rows + [dict(id="Ｒ", qty=7)]),
+                 dict(case, case_id="NO-ID", receipts=[dict(text="7개 입고 완료"), rows[1]]))
+        for key in ("CANCEL", "ITEM", "UNCLEAR", "NO-ID"):
+            with self.subTest(case=key):
+                proc = self.cli(key)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn("관측 31 · 확정 입고 및 차이 미정 | NEEDS_DATA", proc.stdout)
+                label = "번호 미상" if key == "NO-ID" else "R"
+                self.assertIn(f"원문 (합계 제외) | {label} · 7개 입고 완료", proc.stdout)
+                self.assertIn("원문 | S · 31개 검수 완료", proc.stdout)
+                if key == "CANCEL":
+                    self.assertIn("원문 확인 필요 | R · 7개 입고 완료 취소", proc.stdout)
 
     def test_full_evaluation_cannot_silently_drop_invalid_cases(self):
         self.add({"case_id": []})

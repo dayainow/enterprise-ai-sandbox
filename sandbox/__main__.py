@@ -44,23 +44,29 @@ def show(record):
         print("근거 |", reasons)
     if record["extracted"]:
         notes = filter(requires_text_validation, case["receipts"])
+        # A quote can be accurate even when its receipt is disputed.
+        excluded = {key for field in ("conflict_ids", "unlinked_ids", "ambiguous_ids")
+                    for key in result.get(field, ())}
         for row, fields in zip(notes, record["extracted"]):
+            key = fields["id"] if identifier(fields["id"]) else None
+            label = key or "번호 미상"
             if fields["needs_review"]:
                 text = row.get("text")
                 source = text if isinstance(text, str) and text.strip() else "원문 없음"
-                print("원문 확인 필요 |", fields["id"], "·", source)
+                print("원문 확인 필요 |", label, "·", source)
                 if row.get("needs_review") is True:
                     print("확인 사유 | 원자료에 검토 요청이 남아 있습니다.")
                 elif row.get("needs_review", False) is not False:
                     print("확인 사유 | 검토 상태 값이 올바르지 않습니다.")
                 if "quote" in row:
-                    print("미검증 인용 |", row["quote"])
+                    print("미검증 인용 |", label, "·", row["quote"])
                 conflict = conflicting_plan(text, case.get("ordered"))
                 if conflict:
                     done, planned = conflict
                     print(f"확인할 점 | 완료 {done}개와 예정 {planned}개의 합이 발주 {case['ordered']}개를 넘습니다.")
             else:
-                print("원문 |", fields["quote"])
+                omitted = result["observed"] is None or key is None or key in excluded
+                print("원문 (합계 제외) |" if omitted else "원문 |", label, "·", fields["quote"])
 
 
 def catalog_for(inputs, requested):
