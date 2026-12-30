@@ -118,7 +118,7 @@ class CatalogSelection(unittest.TestCase):
         self.assertEqual(saved.stdout, reopened.stdout)
         self.assertIn("NEEDS_DATA → 원자료 확인", reopened.stdout)
         self.assertIn("원문 확인 필요 | V · " + text, reopened.stdout)
-        self.assertIn("완료 수량이 발주량 이상인데 예정 수량도 남아 있습니다", reopened.stdout)
+        self.assertIn("완료 57개와 예정 6개의 합이 발주 57개를 넘습니다", reopened.stdout)
         self.assertIn("원자료 확인 → 창고에 잔량 문의", reopened.stdout)
         self.assertNotIn("MATCHED", reopened.stdout)
 

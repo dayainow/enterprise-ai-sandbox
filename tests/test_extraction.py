@@ -1,7 +1,7 @@
 import unittest
 
 from sandbox.examples import run
-from sandbox.extraction import baseline
+from sandbox.extraction import baseline, rules
 
 
 class Extraction(unittest.TestCase):
@@ -49,6 +49,40 @@ class Extraction(unittest.TestCase):
         self.row["text"] = "8개 입고 완료, 나머지 2개는 금요일 예정"
         self.case["receipts"].append(dict(id="A-23", qty=2))
         self.assertEqual(run(self.case)["result"]["decision"], "MATCHED")
+
+    def test_separate_receipt_cannot_mask_an_impossible_remainder(self):
+        for text in ("7개 검수 완료, 나머지 4개는 금요일 예정.",
+                     "4개는 내일 예정이고 오늘 7개 입고 완료"):
+            row = dict(id="Z", text=text, qty=7)
+            other = dict(id="Q", qty=3)
+            for rows in ([row, other], [other, row]):
+                with self.subTest(text=text, first=rows[0]["id"]):
+                    case = dict(self.case, receipts=rows)
+                    accepted_phrase = rules("Z", text)
+                    self.assertEqual(accepted_phrase["qty"], 7)
+                    for record in (run(case), run(case, lambda *_: accepted_phrase)):
+                        result = record["result"]
+                        self.assertEqual(result["decision"], "NEEDS_DATA")
+                        self.assertEqual(result["action"], "원자료 확인")
+                        self.assertEqual(result["evidence_ids"], ["Q", "Z"])
+                        self.assertEqual(result["observed"], 3)
+                        self.assertIsNone(result["received"])
+                        self.assertIsNone(result["gap"])
+                        self.assertTrue(record["extracted"][0]["needs_review"])
+                    partial = run(dict(case, source_error="timeout"))["result"]
+                    self.assertEqual(partial["observed"], 3)
+                    self.assertEqual(partial["action"], "입고 내역 재조회")
+
+    def test_plan_does_not_count_as_a_second_receipt_or_require_a_full_order_history(self):
+        self.row["text"] = "7개 입고 완료, 나머지 2개는 화요일 예정"
+        earlier, later = dict(id="earlier", qty=1), dict(id="later", qty=2)
+        for rows, expected in (([self.row], 7), ([earlier, self.row, later], 10)):
+            result = run(dict(self.case, receipts=rows))["result"]
+            self.assertEqual(result["received"], expected)
+            self.assertEqual(result["gap"], 10 - expected)
+        # An actual over-delivery remains a hold when no future units are promised.
+        self.row["text"] = "11개 검수 완료, 나머지 0개는 수요일 예정"
+        self.assertEqual(run(self.case)["result"]["gap"], -1)
 
     def test_conflicting_plan_cannot_inflate_a_timeout_or_hide_behind_a_duplicate(self):
         self.row["text"] = "10개 입고 완료, 나머지 2개는 금요일 예정"
@@ -248,8 +282,12 @@ class Extraction(unittest.TestCase):
     def test_reject_proposed_planned_quantity_even_when_it_matches_invoice(self):
         self.row["text"] = "10개는 다음 주 예정이고 오늘 4개 검수 완료"
         proposal = dict(id="A-22", qty=10, quote="10개는 다음 주 예정", needs_review=False)
-        self.assertEqual(run(self.case)["result"]["received"], 4)
+        self.assertEqual(rules(self.row["id"], self.row["text"])["qty"], 4)
+        self.assertEqual(run(self.case)["result"]["decision"], "NEEDS_DATA")
         self.assertEqual(run(self.case, lambda *_: proposal)["result"]["decision"], "NEEDS_DATA")
+        consistent = dict(self.case, ordered=14)
+        self.assertEqual(run(consistent)["result"]["received"], 4)
+        self.assertEqual(run(consistent, lambda *_: proposal)["result"]["decision"], "NEEDS_DATA")
 
     def test_fixed_extractor(self):
         def fake(key, text):

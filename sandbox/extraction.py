@@ -74,13 +74,20 @@ def rules(key, text):
     return unknown(key)
 
 
-def pending_after_full_receipt(text, ordered):
-    # Compare within one note. A separate receipt can fulfill an earlier plan.
+def conflicting_plan(text, ordered):
+    """Return completed and planned counts if one note alone exceeds the order."""
     if not quantity(ordered) or not isinstance(text, str) or "예정" not in text:
-        return False
+        return None
     sentence = text.strip()
     split = COMPLETED.fullmatch(sentence) or PLANNED_FIRST.fullmatch(sentence)
-    return bool(split and int(split["qty"]) >= ordered and int(split["planned"] or 0) > 0)
+    if not split:
+        return None
+    completed, planned = int(split["qty"]), int(split["planned"] or 0)
+    # Other receipts may precede the note or fulfill its plan. Never add them
+    # to this check, or count the planned units as deliveries.
+    if planned > 0 and completed + planned > ordered:
+        return completed, planned
+    return None
 
 
 def validate(key, text, proposed, *, ordered=None):
@@ -97,7 +104,7 @@ def validate(key, text, proposed, *, ordered=None):
     inspection = INSPECTED.fullmatch(text.strip())
     if inspection and (not quantity(ordered) or int(inspection["ordered"]) != ordered):
         return unknown(key)
-    if pending_after_full_receipt(text, ordered):
+    if conflicting_plan(text, ordered):
         return unknown(key)
     return proposed
 

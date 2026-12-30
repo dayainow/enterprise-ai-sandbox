@@ -31,7 +31,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
 | `python3 -m sandbox S7 --json` | Find which receipt belongs to a different item and why the total is unknown. |
-| `python3 examples/planned_balance.py` | Compare a full delivery with a note that also promises more units. [Recorded decisions](evidence/planned-balance.txt) |
+| `python3 examples/planned_balance.py` | Check full and split deliveries against the remaining units in a note. [Recorded decisions](evidence/planned-balance.txt) |
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox T7 --json` | Compare the 20-unit G2 entry with its cancellation note and check the remaining subtotal. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
@@ -119,11 +119,19 @@ A receipt with conflicting quantities or an unreadable copy contributes nothing 
 
 The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 20-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
 
-### Can one receipt claim the whole order and still list units due?
+### Can a correct total hide a conflict in the delivery plan?
 
 Run `python3 examples/planned_balance.py`. With 100 ordered and billed, “100개 검수 완료” supports a match. Appending “나머지 20개는 금요일 예정” introduces a conflict. The [earlier run](evidence/before-planned-balance.txt) matched both versions of the conflicting note, including the one with the plan first. The [current run](evidence/planned-balance.txt) sends both to source review and leaves the quantity and gap unknown. A timeout still calls for a retry.
 
-This separate six-case drill assumes the completed and planned counts in a single note refer to the same order line. The check applies when the completed count already reaches the order quantity and the planned count is positive. A separate receipt can still supply the remaining 20 after an earlier receipt for 80. The drill does not establish how buyers handle revised schedules or partial deliveries across multiple orders.
+The last four cases add a separate receipt G2 for 20 units. The [previous run](evidence/before-split-balance.txt) matched three of these cases. Now only the consistent split matches.
+
+| G1 note | What the buyer sees with G2 |
+| --- | --- |
+| 80 completed, 20 planned | G2 can cover the remaining 20. The two receipts total 100. |
+| 80 completed, 30 planned, in either order | G1 alone describes 110 units against 100 ordered. Verify G1. Only G2's 20 remain observable. |
+| Same conflict during a timeout | Retry first. The observed 20 cannot establish an 80-unit shortage. |
+
+This separate drill assumes the two counts in one note describe distinct units on the same order. A positive plan triggers review if the two counts exceed the order. A lower sum may reflect earlier deliveries. The check never adds planned units to receipts. Revised schedules and notes covering multiple orders still need buyer validation.
 
 ### What did the rules miss?
 

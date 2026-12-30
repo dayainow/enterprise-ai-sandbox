@@ -4,7 +4,7 @@ import sys
 from itertools import chain
 
 from .examples import cases, run
-from .extraction import pending_after_full_receipt
+from .extraction import conflicting_plan
 from .matching import identifier
 from .review import SnapshotError, review
 
@@ -47,8 +47,10 @@ def show(record):
         for row, fields in zip(notes, record["extracted"]):
             if fields["needs_review"]:
                 print("원문 확인 필요 |", fields["id"], "·", row["text"])
-                if pending_after_full_receipt(row["text"], case.get("ordered")):
-                    print("확인할 점 | 완료 수량이 발주량 이상인데 예정 수량도 남아 있습니다.")
+                conflict = conflicting_plan(row["text"], case.get("ordered"))
+                if conflict:
+                    done, planned = conflict
+                    print(f"확인할 점 | 완료 {done}개와 예정 {planned}개의 합이 발주 {case['ordered']}개를 넘습니다.")
             else:
                 print("원문 |", fields["quote"])
 
