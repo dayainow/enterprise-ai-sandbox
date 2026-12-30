@@ -15,6 +15,7 @@ COMMANDS = {
     "demo.txt": "-m sandbox demo",
     "retry.txt": "examples/retry.py",
     "receipt-ids.txt": "examples/receipt_ids.py",
+    "planned-balance.txt": "examples/planned_balance.py",
     "baseline.txt": "-m sandbox.evaluate --baseline",
     "results.txt": "-m sandbox.evaluate",
     "korean.txt": "-m sandbox.evaluate --korean",

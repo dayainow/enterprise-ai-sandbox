@@ -108,6 +108,20 @@ class CatalogSelection(unittest.TestCase):
             self.assertEqual(self.cli(key).returncode, 2)
         self.assertFalse(self.db.exists())
 
+    def test_conflicting_plan_shows_both_clauses_and_accepts_a_review_note(self):
+        text = "57개 검수 완료, 나머지 6개는 금요일 예정"
+        self.add(dict(case_id="PLAN", po="PO-9", item="R", invoice="INV-9",
+                      ordered=57, billed=57, complete=True, receipts=[dict(id="V", text=text)]))
+        saved = self.cli("PLAN", "--note", "창고에 잔량 문의")
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        reopened = self.cli("PLAN")
+        self.assertEqual(saved.stdout, reopened.stdout)
+        self.assertIn("NEEDS_DATA → 원자료 확인", reopened.stdout)
+        self.assertIn("원문 확인 필요 | V · " + text, reopened.stdout)
+        self.assertIn("완료 수량이 발주량 이상인데 예정 수량도 남아 있습니다", reopened.stdout)
+        self.assertIn("원자료 확인 → 창고에 잔량 문의", reopened.stdout)
+        self.assertNotIn("MATCHED", reopened.stdout)
+
     def test_full_evaluation_cannot_silently_drop_invalid_cases(self):
         self.add({"case_id": []})
         proc = self.cli(module="sandbox.evaluate")

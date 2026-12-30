@@ -10,10 +10,10 @@ Extractor = Callable[[str, str], dict]
 COMPLETED_CLAUSE = r"(?P<quote>(?P<qty>[0-9]{1,9})개\s*(?:검수|입고)\s*완료)"
 COMPLETED = re.compile(
     COMPLETED_CLAUSE +
-    r"(?:,\s*나머지 [0-9]{1,9}개는 [월화수목금토일]요일 예정)?[.]?"
+    r"(?:,\s*나머지 (?P<planned>[0-9]{1,9})개는 [월화수목금토일]요일 예정)?[.]?"
 )
 PLANNED_FIRST = re.compile(
-    r"[0-9]{1,9}개는 (?:내일|다음 주|[월화수목금토일]요일) 예정이고 오늘 "
+    r"(?P<planned>[0-9]{1,9})개는 (?:내일|다음 주|[월화수목금토일]요일) 예정이고 오늘 "
     + COMPLETED_CLAUSE + r"[.]?"
 )
 DELIVERED = re.compile(
@@ -74,6 +74,15 @@ def rules(key, text):
     return unknown(key)
 
 
+def pending_after_full_receipt(text, ordered):
+    # Compare within one note. A separate receipt can fulfill an earlier plan.
+    if not quantity(ordered) or not isinstance(text, str) or "예정" not in text:
+        return False
+    sentence = text.strip()
+    split = COMPLETED.fullmatch(sentence) or PLANNED_FIRST.fullmatch(sentence)
+    return bool(split and int(split["qty"]) >= ordered and int(split["planned"] or 0) > 0)
+
+
 def validate(key, text, proposed, *, ordered=None):
     # Validate the ID, literal span, quantity and surrounding context independently
     # of who supplied the proposal. Unsupported wording always goes to review.
@@ -87,6 +96,8 @@ def validate(key, text, proposed, *, ordered=None):
     # The extractor only sees the receipt. Check its order reference here.
     inspection = INSPECTED.fullmatch(text.strip())
     if inspection and (not quantity(ordered) or int(inspection["ordered"]) != ordered):
+        return unknown(key)
+    if pending_after_full_receipt(text, ordered):
         return unknown(key)
     return proposed
 

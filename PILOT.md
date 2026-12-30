@@ -30,6 +30,8 @@ T7을 더해 두 문장 규칙을 비교했다. 조회와 전표 검사 기준�
 
 ## 같은 수량의 완료와 예정을 구분하는가
 
+발주 100개에 “100개 검수 완료, 나머지 20개는 금요일 예정”이라고 적혀 있으면 어느 수량을 믿을지 담당자가 확인한다. [기존 규칙](evidence/before-planned-balance.txt)은 어순을 바꾼 두 문장을 모두 일치로 처리했다. [수정 후](evidence/planned-balance.txt)에는 둘 다 원자료를 확인하고, 조회까지 끊겼다면 재조회부터 한다. 완료분과 예정분이 같은 발주를 가리킨다는 가정은 현업에서 확인해야 한다.
+
 [첫 평가](evidence/korean-before-planned-first.txt)에서는 부족 4건 중 1건을 가려냈다. [예정분이 먼저 나오는 표현](evidence/korean-before-corrections.txt)을 반영하자 2건, [정정이 확정된 표현](evidence/korean-before-fulfilled.txt)까지 반영하자 4건을 가려냈다. K05는 24개에서 21개로 정정돼 3개 부족으로 보류한다. K03은 정정 중이므로 원문 확인을 요청한다.
 
 [기존 12건](evidence/korean.txt)에서 정상 자동 분류는 4/4건이었다. 같은 문장을 보며 규칙을 조정했으므로 별도 검증이 필요하다.

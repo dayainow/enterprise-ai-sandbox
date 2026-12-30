@@ -31,6 +31,7 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox S5 --json` | Inspect a timeout despite a completion flag and an exact visible total. |
 | `python3 -m sandbox S6 --json` | Inspect the same conflict with 80 visible units. |
 | `python3 -m sandbox S7 --json` | Find which receipt belongs to a different item and why the total is unknown. |
+| `python3 examples/planned_balance.py` | Compare a full delivery with a note that also promises more units. [Recorded decisions](evidence/planned-balance.txt) |
 | `python3 -m sandbox T1 --json` | Check the original Korean note, extracted quote and normalized quantity. |
 | `python3 -m sandbox T7 --json` | Compare the 20-unit G2 entry with its cancellation note and check the remaining subtotal. |
 | `python3 -m sandbox.evaluate --baseline` | Reproduce the [original pattern](evidence/baseline.txt). |
@@ -39,11 +40,11 @@ A complete query establishes the 20-unit shortfall in S1. A timeout leaves the c
 | `python3 -m sandbox.evaluate --pairs` | Compare [six pairs of completed and planned deliveries](evidence/pairs.txt) with the extraction rules held fixed. |
 | `python3 -m sandbox K05 --json` | See how the system handles a correction from 24 to 21 units. |
 | `python3 -m sandbox.evaluate --trace` | Rebuild the [per-case evidence](evidence/trace.jsonl) as JSON Lines. |
-| `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and all 13 current recordings. |
+| `python3 -m unittest discover -v` | Run the regression suite, including conflicting IDs and all 14 current recordings. |
 
 ### Verify the recorded results
 
-Run `python3 -m unittest tests.test_reproduction -v` for the [two replay tests](tests/test_reproduction.py). They run 13 commands in a temporary copy with an empty home directory. The demo, retry, receipt ID comparison, four evaluation reports and JSON Lines trace must exit with status 0. The five deliberate fault simulations must exit with status 1. Each command's output must match its saved file after line-ending normalization. The tests leave the recordings untouched.
+Run `python3 -m unittest tests.test_reproduction -v` for the [two replay tests](tests/test_reproduction.py). They run 14 commands in a temporary copy with an empty home directory. The demo, retry, receipt ID comparison, planned balance comparison, four evaluation reports and JSON Lines trace must exit with status 0. The five deliberate fault simulations must exit with status 1. Each command's output must match its saved file after line-ending normalization. The tests leave the recordings untouched.
 
 In a disposable copy, we changed S4's saved gap from `null` to `20` and inflated the false-match count in all four reports. The original suite passed. The new check flagged all five files, including [the S4 trace](evidence/trace.jsonl) at line 4 and [the main report](evidence/results.txt) at line 3. Historical runs remain available for comparison. Replaying the current examples checks consistency with the code, while the correctness of the business rules still needs buyer review.
 
@@ -117,6 +118,12 @@ A receipt with conflicting quantities or an unreadable copy contributes nothing 
 | Extended rules | 0/16 | 4/4 | 16/20 |
 
 The initial pattern missed “창고에서 30개를 모두 받았습니다.” The additional rule recognizes this receipt wording and refuses appended cancellations or returns. We tuned the rule on examples included in this 20-case regression set. Performance on unseen documents, human accuracy and time savings remain unknown. See the [pilot decision](PILOT.md).
+
+### Can one receipt claim the whole order and still list units due?
+
+Run `python3 examples/planned_balance.py`. With 100 ordered and billed, “100개 검수 완료” supports a match. Appending “나머지 20개는 금요일 예정” introduces a conflict. The [earlier run](evidence/before-planned-balance.txt) matched both versions of the conflicting note, including the one with the plan first. The [current run](evidence/planned-balance.txt) sends both to source review and leaves the quantity and gap unknown. A timeout still calls for a retry.
+
+This separate six-case drill assumes the completed and planned counts in a single note refer to the same order line. The check applies when the completed count already reaches the order quantity and the planned count is positive. A separate receipt can still supply the remaining 20 after an earlier receipt for 80. The drill does not establish how buyers handle revised schedules or partial deliveries across multiple orders.
 
 ### What did the rules miss?
 
@@ -217,4 +224,4 @@ Before extraction, the evaluator checks decisions, next actions, signed gaps, re
 
 `python3 examples/retry.py`에서 조회 순번 4의 마지막 두 응답을 비교합니다. 전표 합계는 둘 다 100개입니다. 입고 페이지에 INV-18이 적혀 있으면 기존 보류와 메모를 유지합니다. INV-17로 바로잡으면 일치로 갱신합니다. 마지막에는 저장 함수에 5번의 시간 초과 자료와 4번의 일치 판정을 함께 전달합니다. 저장을 거부한 뒤 4번 기록과 메모 한 건이 남는지 확인합니다.
 
-`python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. 저장된 시연 결과만 대조하려면 `python3 -m unittest tests.test_reproduction -v`를 실행합니다. 두 테스트가 명령 13개를 실행하고 파일마다 처음 달라진 줄과 열을 표시합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.
+`python3 -m unittest discover -v`로 회귀 테스트를 실행합니다. 저장된 시연 결과만 대조하려면 `python3 -m unittest tests.test_reproduction -v`를 실행합니다. 두 테스트가 명령 14개를 실행하고 파일마다 처음 달라진 줄과 열을 표시합니다. [실험 계획](PLAN.md)과 [검증 기록](PROGRESS.md)에 판단 기준과 남은 과제를 정리했습니다.

@@ -15,6 +15,51 @@ class Extraction(unittest.TestCase):
         self.assertEqual(record["result"]["gap"], 2)
         self.assertEqual(record["result"]["decision"], "HOLD")
 
+    def test_completed_order_with_more_units_pending_requires_the_source(self):
+        for text in ("10개 검수 완료, 나머지 3개는 수요일 예정.",
+                     "3개는 다음 주 예정이고 오늘 10개 검수 완료",
+                     "10개 입고 완료,나머지 1개는 월요일 예정",
+                     "1개는 내일 예정이고 오늘 10개 입고 완료."):
+            with self.subTest(text=text):
+                quote = "10개 검수 완료" if "검수" in text else "10개 입고 완료"
+                proposal = dict(id="A-22", qty=10, quote=quote, needs_review=False)
+                self.row.update(text=text, qty=10)
+                for record in (run(self.case), run(self.case, baseline),
+                               run(self.case, lambda *_: proposal)):
+                    result = record["result"]
+                    self.assertEqual(result["decision"], "NEEDS_DATA")
+                    self.assertEqual(result["action"], "원자료 확인")
+                    self.assertIsNone(result["observed"])
+                    self.assertIsNone(result["received"])
+                    self.assertIsNone(result["gap"])
+                    self.assertEqual(record["extracted"], [
+                        dict(id="A-22", qty=None, quote=None, needs_review=True)])
+
+    def test_outstanding_plan_is_checked_against_order_not_bill(self):
+        self.row["text"] = "8개 검수 완료, 나머지 2개는 금요일 예정"
+        result = run(dict(self.case, billed=8))["result"]
+        self.assertEqual((result["decision"], result["received"], result["gap"]), ("HOLD", 8, 0))
+        smaller_order = run(dict(self.case, ordered=8))["result"]
+        self.assertEqual(smaller_order["decision"], "NEEDS_DATA")
+        self.assertIsNone(smaller_order["gap"])
+
+    def test_zero_planned_or_a_separate_completed_receipt_still_allows_matching(self):
+        self.row["text"] = "10개 입고 완료, 나머지 0개는 금요일 예정"
+        self.assertEqual(run(self.case)["result"]["decision"], "MATCHED")
+        self.row["text"] = "8개 입고 완료, 나머지 2개는 금요일 예정"
+        self.case["receipts"].append(dict(id="A-23", qty=2))
+        self.assertEqual(run(self.case)["result"]["decision"], "MATCHED")
+
+    def test_conflicting_plan_cannot_inflate_a_timeout_or_hide_behind_a_duplicate(self):
+        self.row["text"] = "10개 입고 완료, 나머지 2개는 금요일 예정"
+        rows = [self.row, dict(id="A-22", qty=10), dict(id="B", qty=3)]
+        for order in (rows, rows[::-1]):
+            result = run(dict(self.case, receipts=order, source_error="timeout"))["result"]
+            self.assertEqual(result["action"], "입고 내역 재조회")
+            self.assertEqual(result["observed"], 3)
+            self.assertEqual(result["conflict_ids"], ["A-22"])
+            self.assertIsNone(result["gap"])
+
     def test_inspected_subset_uses_the_completed_count_and_literal_quote(self):
         for count, verb in ((8, "검수했습니다"), (10, "검수하였습니다")):
             quote = f"{count}개를 {verb}"
