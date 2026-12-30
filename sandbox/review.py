@@ -3,6 +3,7 @@ import json
 import sqlite3
 from contextlib import closing
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 
 from .examples import run
@@ -90,6 +91,7 @@ def review(path, case, result, note=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     key = case["case_id"], case["invoice"]
     latest = {"input": case, "result": result}
+    changed_since_note = False
     with closing(sqlite3.connect(path)) as db, db:
         # Serialize the sequence check and review update in one transaction.
         db.execute("BEGIN IMMEDIATE")
@@ -106,9 +108,18 @@ def review(path, case, result, note=None):
             _verify_stored_key(first["input"], case)
             _verify_stored_key(previous["input"], case)
             notes = json.loads(row[2])
+            previous_input, current_input = _snapshot(previous["input"]), _snapshot(case)
+            # Opening other pages updates latest. Retain a comparison key
+            # only while viewing a different input, so returning to the same
+            # receipts and resending the last note still counts once.
+            if notes and "snapshot_seq" not in case:
+                noted = previous.get("last_note_input_hash") or sha256(previous_input.encode()).hexdigest()
+                changed_since_note = noted != sha256(current_input.encode()).hexdigest()
+                if changed_since_note and not note:
+                    latest["last_note_input_hash"] = noted
             # A rule change can alter the decision without a new receipt. Keep
             # the first reading of this input even when the review began earlier.
-            if _snapshot(previous["input"]) == _snapshot(case):
+            if previous_input == current_input:
                 prior = previous.get("snapshot_first_result", previous["result"])
                 if json.dumps(prior, sort_keys=True) != json.dumps(result, sort_keys=True):
                     latest["snapshot_first_result"] = prior
@@ -123,11 +134,15 @@ def review(path, case, result, note=None):
             db.execute("INSERT INTO reviews VALUES (?, ?, ?, ?, '[]')", (*key, payload, payload))
         if note:
             entry = dict(action=result["action"], memo=note)
-            # The same request can be made again after a new timeout. Never
-            # infer a sequence for a legacy note from the latest receipt page.
             if "snapshot_seq" in case:
                 entry["snapshot_seq"] = case["snapshot_seq"]
-            if not notes or notes[-1] != entry:
+            # Legacy unnumbered notes have only the action and memo. Compare
+            # them as written and never fill in observations retroactively.
+            repeated = notes and all(notes[-1].get(k) == entry.get(k)
+                                     for k in ("action", "memo", "snapshot_seq"))
+            if changed_since_note or not repeated:
+                if "snapshot_seq" not in case:
+                    entry.update(observed=result["observed"], evidence_ids=result["evidence_ids"])
                 notes.append(entry)
                 db.execute("UPDATE reviews SET notes=? WHERE scenario=? AND invoice=?",
                            (json.dumps(notes, ensure_ascii=False), *key))

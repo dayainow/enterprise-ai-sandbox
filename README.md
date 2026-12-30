@@ -60,7 +60,9 @@ The replay simulates an earlier reader in a temporary database. For an existing 
 
 **Two timeouts, one repeated request.** In the [third replay](evidence/retry.txt), the buyer records the same request at 80 and 90 observed units. Each immediate resend leaves the count unchanged. The completed query confirms 90 units and a shortage of ten. One review shows the two earlier requests under their original sequence numbers.
 
-The review compares each new note with the last saved action, text and source sequence. Identical consecutive entries for one sequence count once. Without sequence numbers, the tool can only compare the action and text. Earlier notes without a number stay unassigned and display “조회 미상” once numbering starts.
+**What if the receipt page has no sequence number?** The [earlier run](evidence/before-unnumbered-notes.txt) lost the second request because the action and wording were identical. The [current replay](evidence/retry.txt) saves two notes in one review and displays the receipt IDs and observed units at the time of each request. Resending either request immediately leaves the count unchanged.
+
+For numbered pages, consecutive requests with the same sequence, action and text count once. For unnumbered pages the review compares the input with the one used for the last request. Receipt order is immaterial. Viewing a different page before returning to the original cannot create a duplicate on its own. This comparison cannot establish which page is newer or distinguish separate fetches with identical contents. Older notes retain their original fields and display “조회 미상” once numbering starts.
 
 The order and receipt page may omit the `invoice` field. If present, it must match the invoice document exactly. A conflict leaves the observed quantity, confirmed quantity and gap unknown in `--json`. The source retains the supplied references as `order_invoice` or `page_invoice`. The review command exits with status 2 before reading notes or advancing the sequence. Without these references, the join relies on the purchase order and item.
 
@@ -72,7 +74,7 @@ Run `python3 -m unittest tests.test_catalog -v` to [replay a collision](tests/te
 
 **Review identity.** A saved review needs a case ID, invoice ID, purchase order ID and item. Each must be a nonempty printable string without surrounding whitespace. This one-line exercise binds a stored scenario and invoice to a single purchase order and item. A different line needs a separate scenario. Numeric `7` cannot access notes for string `"7"`. If a legacy record's original or latest input disagrees with the storage key, the write is rejected without exposing its notes. No historical data is rewritten to guess which invoice owns it.
 
-**A missing purchase order and item.** In the fourth part of `python3 examples/retry.py`, a 100-unit receipt carries only the invoice ID. The [previous loader](evidence/before-missing-line.txt) filled in PO-17 and A, displayed the existing note and replaced a 20-unit shortage with a match. The [current replay](evidence/retry.txt) leaves the amounts unknown and rejects the write with exit status 2. Restoring the two fields allows a match.
+**A missing purchase order and item.** In the LINE case of `python3 examples/retry.py`, a 100-unit receipt carries only the invoice ID. The [previous loader](evidence/before-missing-line.txt) filled in PO-17 and A, displayed the existing note and replaced a 20-unit shortage with a match. The [current replay](evidence/retry.txt) leaves the amounts unknown and rejects the write with exit status 2. Restoring the two fields allows a match.
 
 Both CLI catalogs now specify `po`, `invoice` and `item` explicitly. The Python matcher still accepts quantity-only exercises with no document metadata. Providing even an invoice ID requires the full line. A valid-looking but incorrect source identifier still needs independent verification.
 

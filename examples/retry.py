@@ -80,6 +80,7 @@ def replay():
         check_mixed_retry(work / ".sandbox/review.db")
         check_same_input(work, purchase, document, initial)
         check_repeated_note(work, initial)
+        check_repeated_note(work, initial, numbered=False)
         check_missing_line(work)
         check_missing_page(work, initial)
 
@@ -135,24 +136,34 @@ def check_missing_line(work):
     print("발주번호와 품목 복구 후 읽기 전용 판정 |", restored["result"]["decision"])
 
 
-def check_repeated_note(work, initial):
-    print("\n같은 메모 재전송 | 시간 초과 두 번 뒤 조회 완료")
-    path = work / "notes.db"
+def check_repeated_note(work, initial, *, numbered=True):
+    if numbered:
+        print("\n같은 메모 재전송 | 시간 초과 두 번 뒤 조회 완료")
+    else:
+        print("\n순번 없는 조회 | 자료를 먼저 열고 같은 재조회 요청을 두 번씩 저장")
+    key = "NOTES" if numbered else "NOSEQ"
+    path = work / f"{key}.db"
     page = work / "examples/s1/receipts.json"
-    command = [sys.executable, "-m", "sandbox", "NOTES", "--db", path.name]
-    source = dict(initial, case_id="NOTES")
+    command = [sys.executable, "-m", "sandbox", key, "--db", path.name]
+    source = dict(initial, case_id=key)
     for seq, qty in ((0, 80), (1, 90)):
-        partial_page = dict(source, snapshot_seq=seq, complete=False, source_error="timeout",
+        partial_page = dict(source, complete=False, source_error="timeout",
                             receipts=[dict(id="G1", qty=qty)])
+        if numbered:
+            partial_page["snapshot_seq"] = seq
         page.write_text(json.dumps(partial_page), encoding="utf8")
+        if not numbered:
+            subprocess.check_output(command, cwd=work)
         counts = []
         for _ in range(2):
             subprocess.check_output([*command, "--note", "누락 페이지 확인 요청"], cwd=work)
             _, latest, notes, _ = stored_review(path)
             counts.append(len(notes))
-        print("조회", seq, "· 관측", latest["result"]["observed"],
+        print("조회", seq if numbered else "순번 없음", "· 관측", latest["result"]["observed"],
               "· 저장 직후 메모", counts[0], "건 · 재전송 후", counts[1], "건")
-    completed = dict(source, snapshot_seq=2, receipts=[dict(id="G1", qty=90)])
+    completed = dict(source, receipts=[dict(id="G1", qty=90)])
+    if numbered:
+        completed["snapshot_seq"] = 2
     page.write_text(json.dumps(completed), encoding="utf8")
     print(subprocess.check_output(command, cwd=work, encoding="utf8"), end="")
 
@@ -188,8 +199,10 @@ def check_same_input(work, purchase, bill, initial):
 def stored_review(path):
     with closing(sqlite3.connect(path)) as db:
         (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
-        ((head,),) = db.execute("SELECT snapshot FROM snapshot_heads").fetchall()
-    return tuple(map(json.loads, (*row, head)))
+        heads = db.execute("SELECT snapshot FROM snapshot_heads").fetchall()
+    if len(heads) > 1:
+        raise RuntimeError("Expected at most one snapshot for the review")
+    return (*map(json.loads, row), json.loads(heads[0][0]) if heads else None)
 
 
 def check_mixed_retry(path):

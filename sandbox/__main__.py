@@ -138,6 +138,11 @@ def main():
         print(heading, "| 담당자", state["status"], "· 메모", len(state["notes"]), "건")
         for entry in state["notes"]:
             prefix = "" if seq is None else f"조회 {entry.get('snapshot_seq', '미상')} | "
+            if "observed" in entry:
+                ids = ", ".join(entry["evidence_ids"]) or "확인된 전표 번호 없음"
+                observed = entry["observed"]
+                amount = "수량 미상" if observed is None else f"{observed}개"
+                prefix += f"작성 당시 {ids} · 관측 {amount} | "
             print(prefix + entry["action"], "→", entry["memo"])
         if first["result"] != record["result"] and first["result"] != prior:
             summary, reasons = describe(first["input"], first["result"])

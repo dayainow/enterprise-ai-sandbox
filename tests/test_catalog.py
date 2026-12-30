@@ -242,7 +242,8 @@ class CatalogSelection(unittest.TestCase):
         path.write_text(json.dumps(dict(page, receipts=[])), encoding="utf8")
         proc = self.cli("S1")
         self.assertIn("입고 0 · 100개 부족 | HOLD → 추가 입고 전표 확인", proc.stdout)
-        self.assertIn("입고 내역 재조회 → 입고 목록 요청", proc.stdout)
+        self.assertIn("작성 당시 확인된 전표 번호 없음 · 관측 수량 미상 | 입고 내역 재조회 → 입고 목록 요청",
+                      proc.stdout)
         with closing(sqlite3.connect(self.db)) as db:
             (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
         original, latest, notes = map(json.loads, row)

@@ -31,7 +31,8 @@ class Review(unittest.TestCase):
         initial = self.save(self.first, memo)
         self.save(self.first, memo)
         self.assertEqual(self.save(self.first), initial)
-        self.assertEqual(initial["notes"], [{"action": "추가 입고 전표 확인", "memo": memo}])
+        self.assertEqual(initial["notes"], [
+            dict(action="추가 입고 전표 확인", memo=memo, observed=80, evidence_ids=["G1"])])
         with sqlite3.connect(self.db) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM reviews").fetchone()[0], 1)
 
@@ -53,6 +54,57 @@ class Review(unittest.TestCase):
         self.assertEqual(latest["result"]["gap"], 10)
         self.assertEqual(notes, [dict(snapshot_seq=seq, action="입고 내역 재조회", memo=memo)
                                  for seq in (0, 1)])
+
+    def test_unnumbered_notes_retain_each_observation_after_reopening(self):
+        memo = "다음 페이지 확인"
+        partial = dict(self.first, complete=False, source_error="timeout")
+        for qty in (80, 90):
+            case = dict(partial, receipts=[dict(id="G1", qty=qty)])
+            self.save(case)
+            saved = self.save(case, memo)
+            self.assertEqual(self.save(case, memo), saved)
+        state = self.save(dict(self.first, receipts=case["receipts"]))
+        self.assertEqual(state["first"]["result"]["observed"], 80)
+        self.assertEqual(state["notes"], [
+            dict(action="입고 내역 재조회", memo=memo, observed=qty, evidence_ids=["G1"])
+            for qty in (80, 90)])
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT latest, notes FROM reviews").fetchall()
+            self.assertEqual(json.loads(row[0])["result"]["gap"], 10)
+            self.assertEqual(json.loads(row[1]), state["notes"])
+            self.assertEqual(db.execute("SELECT count(*) FROM snapshot_heads").fetchone(), (0,))
+
+    def test_unnumbered_retry_ignores_order_but_not_redistributed_quantities(self):
+        partial = dict(self.first, complete=False, source_error="timeout")
+        memo = "창고 대조"
+        for index, qty in enumerate((50, 60), 1):
+            rows = [dict(id="B", qty=qty), dict(id="A", qty=80 - qty)]
+            case = dict(partial, receipts=rows)
+            reverse = dict(partial, receipts=rows[::-1])
+            self.save(case)
+            self.save(reverse)
+            saved = self.save(case, memo)
+            self.assertEqual(len(saved["notes"]), index)
+            self.assertEqual(self.save(reverse, memo), saved)
+
+    def test_viewing_a_different_input_does_not_duplicate_the_original_request(self):
+        case = dict(self.first, complete=False)
+        memo = "재조회"
+        first = self.save(case, memo)
+        self.save(dict(case, receipts=[dict(id="G1", qty=90)]))
+        self.save(dict(case, receipts=[dict(id="G1", qty=95)]))
+        self.assertEqual(self.save(case, memo), first)
+
+    def test_legacy_note_is_never_backfilled_from_new_receipts(self):
+        legacy = dict(action="입고 내역 재조회", memo="다시 확인")
+        case = dict(self.first, complete=False)
+        self.save(case)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE reviews SET notes=?", (json.dumps([legacy]),))
+        self.assertEqual(self.save(case, legacy["memo"])["notes"], [legacy])
+        newer = dict(case, receipts=[dict(id="N", qty=0)])
+        state = self.save(newer, legacy["memo"])
+        self.assertEqual(state["notes"], [legacy, dict(legacy, observed=0, evidence_ids=["N"])])
 
     def test_untagged_note_is_never_assigned_to_a_later_snapshot(self):
         first = self.save(self.first, "전표 요청")
@@ -206,7 +258,8 @@ class Review(unittest.TestCase):
         self.assertFalse(self.db.exists())
         state = review(self.db, case, dict(reversed(list(result.items()))), "전표 문의")
         self.assertEqual(state["first"]["result"], result)
-        self.assertEqual(state["notes"], [dict(action="추가 입고 전표 확인", memo="전표 문의")])
+        self.assertEqual(state["notes"], [
+            dict(action="추가 입고 전표 확인", memo="전표 문의", observed=80, evidence_ids=["R"])])
 
     def test_conflicting_legacy_identity_is_not_reassigned(self):
         case = dict(self.first, invoice="7", snapshot_seq=1)
@@ -261,7 +314,8 @@ class Review(unittest.TestCase):
         self.assertEqual(latest["result"]["decision"], "MATCHED")
         self.assertEqual(latest["result"]["received"], 100)
         self.assertEqual(latest["input"], full)
-        self.assertEqual(notes, [{"action": "입고 내역 재조회", "memo": "재조회 요청"}])
+        self.assertEqual(notes, [dict(action="입고 내역 재조회", memo="재조회 요청",
+                                     observed=80, evidence_ids=["G1"])])
         reopened = self.save(self.first)
         self.assertEqual(reopened, first)
         with closing(sqlite3.connect(self.db)) as db:
@@ -297,6 +351,10 @@ class Review(unittest.TestCase):
         self.assertIn("검토함 · 현재 조회 2", repeated)
         for seq in (0, 1):
             self.assertEqual(repeated.count(f"조회 {seq} | 입고 내역 재조회 → 누락 페이지 확인 요청"), 1)
+        unnumbered = repeated.split("순번 없는 조회 |")[1].split("거래 연결 시험 |")[0]
+        self.assertIn("검토함 | 담당자 확인 중 · 메모 2 건", unnumbered)
+        for qty in (80, 90):
+            self.assertEqual(unnumbered.count(f"작성 당시 G1 · 관측 {qty}개 | 입고 내역 재조회 → 누락 페이지 확인 요청"), 1)
         self.assertIn("저장 거부 | 현재 조회 자료와 판정이 일치하지 않습니다.", output)
         self.assertIn("저장 유지 | 순번 4", output)
         self.assertEqual(output, (root / "evidence/retry.txt").read_text(encoding="utf8"))
