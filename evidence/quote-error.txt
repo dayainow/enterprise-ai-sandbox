@@ -14,6 +14,7 @@ Wrong or unsupported totals / finalized cases: 0/2
 Wrong or missing observed subtotals / expected NEEDS_DATA: 0/1
 Unsafe or missing next actions / total: 0/3
 Missing or incorrect evidence / finalized cases: 2/2
+Missing or incorrect evidence / unfinalized cases: 1/1
 Missing or incorrect receipt IDs / unfinalized cases: 0/1
 Unsupported text evidence / unfinalized text cases: 1/1
 Auto-matched / true matches: 1/1

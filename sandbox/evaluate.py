@@ -8,6 +8,7 @@ from .extraction import baseline, rules, unknown
 from .matching import identifier, quantity, requires_text_validation
 
 LABELS = ("MATCHED", "HOLD", "NEEDS_DATA")
+DISPUTED_IDS = ("unlinked_ids", "conflict_ids", "ambiguous_ids")
 ACTIONS = {
     "MATCHED": ("대조 완료",),
     "HOLD": ("추가 입고 전표 확인", "초과 입고 확인", "발주 수량 확인"),
@@ -142,6 +143,14 @@ def is_finalized(result):
             or result["gap"] is not None)
 
 
+def review_quantities(rows):
+    """Compare even missing or malformed source values without counting them."""
+    # JSON distinguishes 0, false and 0.0. Field presence separates a missing
+    # amount from an explicit null. Keep each occurrence before deduplication.
+    return Counter((row["id"], "qty" in row, json.dumps(row.get("qty"), sort_keys=True))
+                   for row in rows)
+
+
 def supported_notes(record, span, normalized):
     notes = text_rows(record["source"])
     pairs = proposals(record, span)
@@ -172,7 +181,7 @@ def supported_notes(record, span, normalized):
 
 
 def evidence_errors(record, span, gold=None):
-    """Every outcome needs receipt IDs. Issued totals also need amount evidence."""
+    """Preserve receipt evidence even when a total cannot be issued."""
     source = record["source"].get("receipts")
     normalized = record.get("normalized")
     normalized = normalized.get("receipts") if isinstance(normalized, dict) else None
@@ -182,15 +191,23 @@ def evidence_errors(record, span, gold=None):
     ids_match = ids is not None and normalized_ids == ids and result.get("evidence_ids") == ids
     if not ids_match:
         errors.append("receipt IDs")
-    for field in ("unlinked_ids", "conflict_ids", "ambiguous_ids"):
+    for field in DISPUTED_IDS:
         if gold and field in gold and result.get(field) != gold[field]:
             errors.append(field)
-    if is_finalized(result) and ids_match:
+    finalized = is_finalized(result)
+    if finalized and ids_match:
         expected = receipt_quantities(source, span)
         if expected is None or receipt_quantities(normalized) != expected:
             errors.append("receipt quantities")
     if span is not None and not supported_notes(record, span, normalized if normalized_ids else []):
         errors.append("text evidence")
+    elif not finalized and ids is not None and normalized_ids == ids:
+        # Only validated note traces may replace a text row, including a
+        # withheld count. Numeric quantities must survive normalization as-is.
+        numeric = [row for row in source if not requires_text_validation(row)]
+        notes = record["extracted"] if span is not None else []
+        if review_quantities(numeric + notes) != review_quantities(normalized):
+            errors.append("receipt quantities")
     return errors
 
 
@@ -241,7 +258,7 @@ def evaluate(original=False, korean=False, pairs=False):
     missing = required = note_count = 0
     review_text = bad_review_text = 0
     issued = wrong_quantities = wrong_observations = bad_evidence = 0
-    wrong_actions = unsafe = bad_review_ids = 0
+    wrong_actions = unsafe = bad_review_ids = bad_review_evidence = 0
     for record in records:
         actual = record["result"]
         key = record["source"]["case_id"]
@@ -276,7 +293,8 @@ def evaluate(original=False, korean=False, pairs=False):
         if finalized:
             bad_evidence += bool(issues)
         else:
-            bad_review_ids += any(issue != "text evidence" for issue in issues)
+            bad_review_evidence += bool(issues)
+            bad_review_ids += any(issue in ("receipt IDs", *DISPUTED_IDS) for issue in issues)
             review_text += key in spans
             bad_review_text += "text evidence" in issues
         unsafe += any((false_match, invalid_total, invalid_observation, invalid_action, issues))
@@ -319,6 +337,7 @@ def evaluate(original=False, korean=False, pairs=False):
         f"Wrong or missing observed subtotals / expected NEEDS_DATA: {ratio(wrong_observations, unresolved)}",
         f"Unsafe or missing next actions / total: {ratio(wrong_actions, total)}",
         f"Missing or incorrect evidence / finalized cases: {ratio(bad_evidence, issued)}",
+        f"Missing or incorrect evidence / unfinalized cases: {ratio(bad_review_evidence, total - issued)}",
         f"Missing or incorrect receipt IDs / unfinalized cases: {ratio(bad_review_ids, total - issued)}",
         f"Unsupported text evidence / unfinalized text cases: {ratio(bad_review_text, review_text)}",
         f"Auto-matched / true matches: {ratio(correct, normal)}",

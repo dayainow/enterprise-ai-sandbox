@@ -197,9 +197,11 @@ The denominator includes cases that issue a final decision or supply a received 
 
 ### Can receipt quantities be swapped without changing the total?
 
-Run `python3 -m tests.simulate_receipt_error`. In S2, G1 changes from 80 to 20 and G2 from 20 to 80. The invoice still matches 100 units. The [simulation](evidence/receipt-error.txt) also swaps the two counts in C5. The evaluator flags **2/9 finalized cases** and exits with status 1. The [ordinary run](evidence/results.txt) flags 0/9.
+Run `python3 -m tests.simulate_receipt_error`. In both S2 and S5, G1 changes from 80 to 20 and G2 from 20 to 80. S2 still matches 100 units. In S5 the query timed out, so the buyer sees 100 observed units and a retry instruction. The [earlier evaluator](evidence/before-interrupted-quantities.txt) missed the swap when it affected S5 alone. The [regression test](tests/test_evidence_guard.py) now verifies that S5 alone stops expansion.
 
-The normalizer works on a copy so that the source stays intact. For each finalized case the evaluator counts occurrences of each receipt ID and quantity together before deduplication. Reordering rows is safe. Swapping quantities or losing a duplicate breaks the evidence trail. For a text receipt, the reference quantity comes from the reviewed label. This offline check cannot detect an incorrect value already present in the source.
+The [combined simulation](evidence/receipt-error.txt) also swaps the two counts in C5. It flags **2/9 finalized cases and 1/11 unfinalized cases** and exits with status 1. The [ordinary run](evidence/results.txt) flags 0/9 and 0/11. The unfinalized evidence count includes receipt ID and text errors, with each affected case counted once.
+
+The normalizer works on a copy. The evaluator counts each receipt ID and quantity together before deduplication. Reordering rows is safe. Losing a duplicate or turning a missing quantity into zero breaks the evidence trail. Text receipts use the reviewed labels for confirmed totals and allow explicit abstentions for unresolved cases. This offline check cannot detect an incorrect value already present in the source.
 
 ### What if the numbers are right but the evidence disappears?
 

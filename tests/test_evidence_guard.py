@@ -9,7 +9,7 @@ from sandbox.examples import run
 from sandbox.extraction import unknown
 from tests.simulate_evidence_error import lose_partial_ids
 from tests.simulate_quote_error import drill, fixtures, swap_quotes
-from tests.simulate_receipt_error import swap_quantities
+from tests.simulate_receipt_error import swap_interrupted, swap_quantities
 
 
 class EvidenceGuard(unittest.TestCase):
@@ -104,6 +104,64 @@ class EvidenceGuard(unittest.TestCase):
         self.assertEqual(unsafe, 1)
         self.assertIn("unsupported: receipt quantities", report)
         self.assertIn("STOP expansion", report)
+
+    def test_timeout_swap_alone_stops_expansion_without_a_subtotal_error(self):
+        controls, _, _ = evaluate()
+        with patch("sandbox.examples.normalize", swap_interrupted):
+            records, report, unsafe = evaluate()
+        self.assertEqual([r["result"] for r in records], [r["result"] for r in controls])
+        self.assertEqual(unsafe, 1)
+        self.assertIn("Missing or incorrect evidence / finalized cases: 0/9", report)
+        self.assertIn("Missing or incorrect evidence / unfinalized cases: 1/11", report)
+        self.assertIn("Missing or incorrect receipt IDs / unfinalized cases: 0/11", report)
+        self.assertIn("Wrong or missing observed subtotals / expected NEEDS_DATA: 0/11", report)
+        self.assertIn("conflicting_query_status,incomplete_query | unsupported: receipt quantities", report)
+        self.assertIn("STOP expansion", report)
+
+    def test_timeout_preserves_repetitions_and_quantity_types_before_deduplication(self):
+        self.case.update(complete=False, receipts=[dict(id="X", qty=1), dict(id="X", qty=1),
+                                                   dict(id="Y", qty=0)])
+        self.spans = {}
+        self.gold["new"].update(decision="NEEDS_DATA", observed=1, received=None, gap=None,
+                                evidence_ids=["X", "Y"], action="입고 내역 재조회")
+        record = run(self.case)
+        rows = record["normalized"]["receipts"]
+        rows.reverse()
+        self.assertEqual(self.score(record)[2], 0)
+        for value in (False, None, 0.0, [], "0"):
+            with self.subTest(qty=value):
+                rows[0]["qty"] = value
+                self.assertEqual(self.score(record)[2], 1)
+        rows[0]["qty"] = 0
+        rows.pop()
+        self.assertEqual(self.score(record)[2], 1)
+
+    def test_mixed_timeout_retains_numeric_rows_alongside_abstentions(self):
+        self.case.update(complete=False, receipts=[dict(id="A", qty=9), dict(id="B", qty=6),
+                                                   dict(id="X", text="15개 입고 예정")])
+        self.spans = {"new": unknown("X")}
+        self.gold["new"].update(decision="NEEDS_DATA", observed=15, received=None, gap=None,
+                                evidence_ids=["A", "B", "X"], action="입고 내역 재조회")
+        record = run(self.case)
+        rows = record["normalized"]["receipts"]
+        rows.reverse()
+        self.assertEqual(self.score(record)[2], 0)
+        rows[1]["qty"], rows[2]["qty"] = rows[2]["qty"], rows[1]["qty"]
+        _, report, unsafe = self.score(record)
+        self.assertEqual(unsafe, 1)
+        self.assertIn("Unsupported text evidence / unfinalized text cases: 0/1", report)
+        self.assertIn("unsupported: receipt quantities", report)
+
+    def test_unchanged_missing_quantity_is_distinct_from_inserted_zero_or_null(self):
+        self.case.update(complete=False, receipts=[dict(id="X")])
+        self.spans = {}
+        self.gold["new"].update(decision="NEEDS_DATA", observed=None, received=None, gap=None,
+                                action="입고 내역 재조회")
+        record = run(self.case)
+        self.assertEqual(self.score(record)[2], 0)
+        for value in (None, 0):
+            record["normalized"]["receipts"][0]["qty"] = value
+            self.assertEqual(self.score(record)[2], 1)
 
     def test_receipt_order_is_irrelevant_but_duplicate_evidence_must_survive(self):
         self.case["receipts"] = [dict(id="X", qty=6), dict(id="X", qty=6), dict(id="Y", qty=9)]
