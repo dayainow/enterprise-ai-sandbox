@@ -8,7 +8,7 @@ from .matching import connect, match
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
 
-def read(name):
+def read(name, *, recovery="원자료를 확인하세요."):
     def unique_fields(pairs):
         # Check each object before dict construction can hide a conflicting value.
         fields = {}
@@ -18,12 +18,16 @@ def read(name):
             fields[key] = value
         return fields
 
-    return json.loads((EXAMPLES / name).read_text(encoding="utf8"), object_pairs_hook=unique_fields)
+    try:
+        return json.loads((EXAMPLES / name).read_text(encoding="utf8"), object_pairs_hook=unique_fields)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError(f"{name} | 파일을 읽을 수 없습니다. {recovery}") from None
 
 
 def cases(korean=False):
     if not korean:
-        yield connect(*(read("s1/" + name + ".json") for name in ("order", "invoice", "receipts")))
+        yield connect(read("s1/order.json"), read("s1/invoice.json"),
+                      read("s1/receipts.json", recovery="입고 내역 재조회가 필요합니다."))
     # CLI rows represent documents. Preserve missing identifiers as unknown
     # even when all three are absent, so they cannot borrow another review.
     for case in read("korean/cases.json" if korean else "cases.json"):

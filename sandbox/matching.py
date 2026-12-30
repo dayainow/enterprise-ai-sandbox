@@ -34,6 +34,10 @@ def valid_line(case):
 
 
 def connect(order, invoice, page):
+    if not isinstance(page, dict) or not page:
+        raise ValueError("입고 페이지가 비어 있거나 형식이 잘못됐습니다. 입고 내역 재조회가 필요합니다.")
+    if not isinstance(order, dict) or not isinstance(invoice, dict):
+        raise ValueError("발주서와 청구서의 형식을 확인하세요.")
     linked = all(identifier(order.get(key))
                  and order[key] == invoice.get(key) == page.get(key)
                  for key in ("po", "item"))
@@ -64,15 +68,15 @@ def match(case):
         errors.append("invalid_invoice")
     if not identifier(case.get("case_id")) or not all(map(quantity, (ordered, billed))):
         errors.append("invalid_header")
-    # A reported query failure takes precedence over an optimistic completion flag.
-    source_failed = case.get("source_error") not in (None, "")
-    if case.get("complete") is not True or source_failed:
-        errors.append("incomplete_query")
-    if source_failed and case.get("complete") is True:
-        errors.append("conflicting_query_status")
-
+    # A completed empty list establishes zero. An absent list supplies no count.
     rows = case.get("receipts")
-    if not isinstance(rows, list):
+    missing_rows = not isinstance(rows, list)
+    source_failed = case.get("source_error") not in (None, "")
+    if case.get("complete") is not True or source_failed or missing_rows:
+        errors.append("incomplete_query")
+    if (source_failed or missing_rows) and case.get("complete") is True:
+        errors.append("conflicting_query_status")
+    if missing_rows:
         errors.append("missing_receipts")
         rows = []
     by_id, ids, duplicates = {}, set(), 0

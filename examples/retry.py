@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from sandbox.__main__ import describe
 from sandbox.examples import read, run
 from sandbox.extraction import baseline
 from sandbox.matching import connect
@@ -80,6 +81,33 @@ def replay():
         check_same_input(work, purchase, document, initial)
         check_repeated_note(work, initial)
         check_missing_line(work)
+        check_missing_page(work, initial)
+
+
+def check_missing_page(work, initial):
+    print("\n입고 조회 시험 | 청구 100개")
+    page = work / "examples/s1/receipts.json"
+    source = dict(initial, case_id="PAGE")
+    del source["receipts"]
+    for label, data in (("페이지 없음", None), ("목록 누락", source),
+                        ("빈 목록 · 시간 초과", dict(source, receipts=[], source_error="timeout")),
+                        ("빈 목록 · 조회 완료", dict(source, receipts=[])),
+                        ("0개 전표 · 조회 완료", dict(source, receipts=[dict(id="G1", qty=0)]))):
+        if data is None:
+            page.unlink()
+        else:
+            page.write_text(json.dumps(data), encoding="utf8")
+        proc = subprocess.run([sys.executable, "-m", "sandbox", "PAGE", "--json"],
+                              cwd=work, capture_output=True, encoding="utf8")
+        if data is None:
+            if proc.returncode != 2 or proc.stdout or "입고 내역 재조회" not in proc.stderr:
+                raise RuntimeError("Missing page did not stop the query cleanly")
+            print(label, "| 종료", proc.returncode, "·", proc.stderr.strip())
+        else:
+            proc.check_returncode()
+            result = json.loads(proc.stdout)["result"]
+            summary, _ = describe(data, result)
+            print(label, "|", summary, "→", result["action"])
 
 
 def check_missing_line(work):

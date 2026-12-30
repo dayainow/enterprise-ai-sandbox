@@ -71,7 +71,7 @@ Run `python3 -m unittest tests.test_catalog -v` to [replay a collision](tests/te
 
 **Review identity.** A saved review needs a case ID, invoice ID, purchase order ID and item. Each must be a nonempty printable string without surrounding whitespace. This one-line exercise binds a stored scenario and invoice to a single purchase order and item. A different line needs a separate scenario. Numeric `7` cannot access notes for string `"7"`. If a legacy record's original or latest input disagrees with the storage key, the write is rejected without exposing its notes. No historical data is rewritten to guess which invoice owns it.
 
-**A missing purchase order and item.** In the last part of `python3 examples/retry.py`, a 100-unit receipt carries only the invoice ID. The [previous loader](evidence/before-missing-line.txt) filled in PO-17 and A, displayed the existing note and replaced a 20-unit shortage with a match. The [current replay](evidence/retry.txt) leaves the amounts unknown and rejects the write with exit status 2. Restoring the two fields allows a match.
+**A missing purchase order and item.** In the fourth part of `python3 examples/retry.py`, a 100-unit receipt carries only the invoice ID. The [previous loader](evidence/before-missing-line.txt) filled in PO-17 and A, displayed the existing note and replaced a 20-unit shortage with a match. The [current replay](evidence/retry.txt) leaves the amounts unknown and rejects the write with exit status 2. Restoring the two fields allows a match.
 
 Both CLI catalogs now specify `po`, `invoice` and `item` explicitly. The Python matcher still accepts quantity-only exercises with no document metadata. Providing even an invoice ID requires the full line. A valid-looking but incorrect source identifier still needs independent verification.
 
@@ -86,6 +86,15 @@ The [extractor](sandbox/extraction.py) receives only a receipt ID and text. It p
 ## What changed in the experiment?
 
 **Query reliability.** S5 and S6 carry both `complete=true` and a timeout. The [previous matcher](evidence/before-source-error.txt) incorrectly matched S5 and reported a shortage for S6. The [current matcher](evidence/results.txt) requests a retry for both. It preserves the observed quantity and leaves the confirmed total and gap null. Only an absent, null or empty-string `source_error` clears this check. A silently missing page can still go undetected.
+
+**When does an empty response mean zero?** Run `python3 examples/retry.py` and compare the last five lines with the [earlier run](evidence/before-missing-page.txt). The [current replay](evidence/retry.txt) bills 100 units throughout.
+
+| Receipt source | Buyer action |
+| --- | --- |
+| Missing or unreadable page file | Retry the query. The CLI exits with status 2 before issuing a decision or changing the review. |
+| Identifiable page with a missing, null or malformed receipt list | Retry even if the page claims completion. The observed and confirmed quantities and gap stay unknown. |
+| Empty list with a timeout | Retry. No quantity is known. |
+| Completed query with an empty list or a zero-unit receipt | Hold for a 100-unit shortage. The demo assumes a successful empty list is authoritative. |
 
 **Receipt identity.** S7 has 80 units of A and 20 of B. The [previous matcher](evidence/before-receipt-link.txt) accepted all 100 as A. The [new trace](evidence/trace.jsonl) retains both receipt IDs, marks G2 as unlinked and shows 80 observed. A buyer must check G2 before confirming a shortage or a match. On the original 19 cases, this change reduced false matches from 1/15 to 0/15.
 

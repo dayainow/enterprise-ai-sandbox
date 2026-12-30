@@ -266,6 +266,20 @@ class Matching(unittest.TestCase):
         partial = match(dict(self.source, complete=False, receipts=[]))
         self.assertIsNone(partial["observed"])
 
+    def test_completion_flag_cannot_substitute_for_the_receipt_list(self):
+        for rows in (None, {}, "", 0, False):
+            with self.subTest(rows=rows):
+                result = match(dict(self.source, receipts=rows))
+                self.assert_unknown(result)
+                self.assertIsNone(result["observed"])
+                self.assertIn("missing_receipts", result["reasons"])
+                self.assertEqual(result["action"], "입고 내역 재조회")
+        for change in (dict(complete=False), dict(source_error="timeout")):
+            result = match(dict(self.source, receipts=[], **change))
+            self.assert_unknown(result)
+            self.assertIsNone(result["observed"])
+            self.assertEqual(result["action"], "입고 내역 재조회")
+
     def test_partial_readable_subtotal_survives_unknown_line(self):
         for qty in (0, 9):
             result = run(dict(self.source, receipts=[{"id": "R", "qty": qty},

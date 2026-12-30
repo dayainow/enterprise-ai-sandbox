@@ -149,6 +149,49 @@ class CatalogSelection(unittest.TestCase):
         self.assertEqual(json.loads(row[1])["result"]["gap"], 20)
         self.assertEqual([n["memo"] for n in json.loads(row[2])], ["전표 확인"])
 
+    def test_unreadable_receipt_page_never_replaces_a_shortage_or_leaks_paths(self):
+        self.cli("S1", "--note", "창고 확인").check_returncode()
+        path = self.work / "examples/s1/receipts.json"
+        with closing(sqlite3.connect(self.db)) as db:
+            saved = list(db.iterdump())
+            for payload in (None, b"", b"null", b"[]", b"{}", b"{", b"\xff"):
+                with self.subTest(payload=payload):
+                    if payload is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(payload)
+                    proc = self.cli("S1", "--note", "저장 금지")
+                    self.assertEqual(proc.returncode, 2)
+                    self.assertEqual(proc.stdout, "")
+                    self.assertIn("입고 내역 재조회", proc.stderr)
+                    self.assertNotIn("Traceback", proc.stderr)
+                    self.assertNotIn(str(self.work), proc.stderr)
+                    self.assertEqual(list(db.iterdump()), saved)
+        for proc in (self.cli("demo"), self.cli("--trace", module="sandbox.evaluate")):
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(proc.stdout, "")
+            self.assertIn("입고 내역 재조회", proc.stderr)
+
+    def test_missing_list_and_empty_list_require_different_buyer_actions(self):
+        path = self.work / "examples/s1/receipts.json"
+        page = json.loads(path.read_text(encoding="utf8"))
+        del page["receipts"]
+        path.write_text(json.dumps(page), encoding="utf8")
+        proc = self.cli("S1", "--note", "입고 목록 요청")
+        self.assertIn("관측 수량 미상", proc.stdout)
+        self.assertIn("NEEDS_DATA → 입고 내역 재조회", proc.stdout)
+        path.write_text(json.dumps(dict(page, receipts=[])), encoding="utf8")
+        proc = self.cli("S1")
+        self.assertIn("입고 0 · 100개 부족 | HOLD → 추가 입고 전표 확인", proc.stdout)
+        self.assertIn("입고 내역 재조회 → 입고 목록 요청", proc.stdout)
+        with closing(sqlite3.connect(self.db)) as db:
+            (row,) = db.execute("SELECT original, latest, notes FROM reviews").fetchall()
+        original, latest, notes = map(json.loads, row)
+        self.assertIsNone(original["result"]["received"])
+        self.assertIsNone(original["result"]["gap"])
+        self.assertEqual(latest["result"]["received"], 0)
+        self.assertEqual(len(notes), 1)
+
     def test_duplicate_label_prevents_scoring_even_when_last_value_is_valid(self):
         path = self.work / "examples/expected.json"
         path.write_text('{"S1":null,' + path.read_text(encoding="utf8")[1:], encoding="utf8")
